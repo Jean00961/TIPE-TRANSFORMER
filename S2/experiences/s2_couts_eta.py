@@ -15,7 +15,7 @@ import numpy as np
 # qu'à pytest). Ces 3 lignes sont fournies : pas besoin d'y toucher.
 DOSSIER_S2 = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(DOSSIER_S2, "src"))
-# from regression_logistique import entrainer
+from regression_logistique import entrainer
 
 
 def generer_nuages(n_par_classe, graine=0):
@@ -38,7 +38,12 @@ def generer_nuages(n_par_classe, graine=0):
     et plt.show(). Les nuages se chevauchent un peu : c'est voulu, le coût ne
     pourra pas descendre à 0.
     """
-    pass
+    rng = np.random.default_rng(graine)
+    classe_0 = rng.normal(loc=(-1.0, -1.0), scale=1.0, size=(n_par_classe, 2))
+    classe_1 = rng.normal(loc=(1.0, 1.0), scale=1.0, size=(n_par_classe, 2))
+    X = np.vstack([classe_0, classe_1])
+    y = np.concatenate([np.zeros(n_par_classe), np.ones(n_par_classe)])
+    return X, y
 
 
 def tracer_couts_selon_eta():
@@ -64,7 +69,22 @@ def tracer_couts_selon_eta():
       la courbe devient-elle irrégulière ?
     - Comparez avec le bonus de S1, où eta ne changeait rien. Pourquoi ici si ?
     """
-    pass
+    X, y = generer_nuages(100, graine=0)
+    fig, ax = plt.subplots(figsize=(7, 4))
+    for eta in [0.01, 0.1, 1, 10]:
+        w, b, couts = entrainer(X, y, eta, n_iterations=200)
+        ax.plot(couts, label=f"eta = {eta}")
+
+    ax.set_title("Évolution du coût selon le pas d'apprentissage η")
+    ax.set_xlabel("itération")
+    ax.set_ylabel("coût")
+    ax.legend()
+    fig.tight_layout()
+
+    chemin = os.path.join(DOSSIER_S2, "figures", "s2_couts_eta.png")
+    fig.savefig(chemin, dpi=150)
+    plt.close(fig)
+    print(chemin)
 
 
 if __name__ == "__main__":
