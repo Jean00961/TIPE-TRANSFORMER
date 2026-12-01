@@ -7,8 +7,8 @@ le Transformer (S10).
 import numpy as np
 
 # Décommentez au fur et à mesure que les fonctions existent :
-# from verif_gradient import gradient_numerique, erreur_relative
-# from regression_logistique import cout, gradient
+from verif_gradient import gradient_numerique, erreur_relative
+from regression_logistique import cout, gradient
 
 
 def test_gradient_numerique_somme_des_carres():
@@ -19,7 +19,9 @@ def test_gradient_numerique_somme_des_carres():
     2. w = np.array([1., 2., 3.])
     3. np.allclose(gradient_numerique(f, w), 2 * w)
     """
-    pass
+    f = lambda v: np.sum(v ** 2)
+    w = np.array([1., 2., 3.])
+    assert np.allclose(gradient_numerique(f, w), 2 * w)
 
 
 def test_gradient_numerique_ne_modifie_pas_w():
@@ -28,12 +30,17 @@ def test_gradient_numerique_ne_modifie_pas_w():
     Étapes : gardez une copie avant (w_avant = w.copy()), appelez
     gradient_numerique, puis np.array_equal(w, w_avant).
     """
-    pass
+    f = lambda v: np.sum(v ** 2)
+    w = np.array([1., 2., 3.])
+    w_avant = w.copy()
+    gradient_numerique(f, w)
+    assert np.array_equal(w, w_avant)
 
 
 def test_erreur_relative():
     """erreur_relative vaut 0 pour deux tableaux égaux et 0.7071... pour [1, 0] et [0, 1]."""
-    pass
+    assert np.isclose(erreur_relative(np.array([1., 2.]), np.array([1., 2.])), 0.0)
+    assert np.isclose(erreur_relative(np.array([1., 0.]), np.array([0., 1.])), np.sqrt(2) / 2)
 
 
 def test_gradient_regression_logistique_en_w():
@@ -48,7 +55,15 @@ def test_gradient_regression_logistique_en_w():
     4. g_num = gradient_numerique(f, w)
     5. assert erreur_relative(grad_w, g_num) < 1e-6
     """
-    pass
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(30, 4))
+    y = rng.integers(0, 2, size=30)
+    w = rng.normal(size=4)
+    b = 0.3
+    grad_w, grad_b = gradient(X, y, w, b)
+    f = lambda v: cout(X, y, v, b)
+    g_num = gradient_numerique(f, w)
+    assert erreur_relative(grad_w, g_num) < 1e-6
 
 
 def test_gradient_regression_logistique_en_b():
@@ -58,4 +73,12 @@ def test_gradient_regression_logistique_en_b():
     tableau d'une case : f = lambda v: cout(X, y, w, v[0]), au point np.array([b]).
     Comparez g_num[0] avec grad_b (np.isclose ou erreur_relative).
     """
-    pass
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(30, 4))
+    y = rng.integers(0, 2, size=30)
+    w = rng.normal(size=4)
+    b = 0.3
+    grad_w, grad_b = gradient(X, y, w, b)
+    f = lambda v: cout(X, y, w, v[0])
+    g_num = gradient_numerique(f, np.array([b]))
+    assert np.isclose(g_num[0], grad_b)

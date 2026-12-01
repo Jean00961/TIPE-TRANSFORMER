@@ -2,6 +2,6 @@
 
 - **Fait** :
 - **Compris** :
-- **Bloqué** :
+- **Bloqué** : sigmoide overflow avec return de base
 - **Étonnement** :
 - **Première action de la prochaine séance** :
