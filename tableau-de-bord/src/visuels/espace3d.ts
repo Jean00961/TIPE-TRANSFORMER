@@ -33,3 +33,12 @@ export function projeter([x, y, z]: [number, number, number], cam: Camera, large
 }
 
 export const bornerTangage = (t: number): number => Math.min(Math.PI / 2 - 0.02, Math.max(0.05, t));
+
+/**
+ * Rotation quand on tire la scène de (dx, dy) pixels, comme si on la tenait en main :
+ * tirer vers la droite fait aller la face avant vers la droite ; tirer vers le bas
+ * la fait descendre (on voit alors la scène plus du dessus).
+ */
+export function tourner(cam: Camera, dx: number, dy: number): Camera {
+  return { ...cam, lacet: cam.lacet + dx * 0.01, tangage: bornerTangage(cam.tangage + dy * 0.01) };
+}

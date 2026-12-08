@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import catalogue from "./catalogue.json";
-import { projeter } from "./espace3d";
+import { projeter, tourner } from "./espace3d";
 import {
   borneNovikoff,
   bienClasses,
@@ -221,6 +221,20 @@ describe("outils de dessin", () => {
     const p = projeter([0, 0, 0], { lacet: 0.4, tangage: 0.6, zoom: 1 }, 400, 300);
     expect(p.x).toBeCloseTo(200, 9);
     expect(p.y).toBeCloseTo(150, 9);
+  });
+
+  it("fait tourner la scène dans le sens où on la tire", () => {
+    // Le point de la scène le plus proche de la caméra (sa « face avant ») doit suivre la main.
+    const coins: [number, number, number][] = [];
+    for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) coins.push([x, y, 0]);
+    for (const lacet of [-2, -0.7, 0, 0.4, 1.5, 3]) {
+      const cam = { lacet, tangage: 0.55, zoom: 1 };
+      const avant = coins.reduce((a, b) => (projeter(b, cam, 400, 300).prof > projeter(a, cam, 400, 300).prof ? b : a));
+      const depart = projeter(avant, cam, 400, 300);
+      expect(projeter(avant, tourner(cam, 20, 0), 400, 300).x).toBeGreaterThan(depart.x);
+      expect(projeter(avant, tourner(cam, -20, 0), 400, 300).x).toBeLessThan(depart.x);
+      expect(projeter(avant, tourner(cam, 0, 20), 400, 300).y).toBeGreaterThan(depart.y);
+    }
   });
 
   it("choisit des pas de graduation ronds", () => {

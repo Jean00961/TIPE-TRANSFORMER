@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 import type { Camera } from "./espace3d";
-import { bornerTangage } from "./espace3d";
+import { tourner } from "./espace3d";
 
 export type Dessin = (ctx: CanvasRenderingContext2D, largeur: number, hauteur: number) => void;
 
@@ -122,8 +122,7 @@ export function useOrbite(initiale: Camera) {
       const dx = e.clientX - glisse.current.x;
       const dy = e.clientY - glisse.current.y;
       glisse.current = { x: e.clientX, y: e.clientY };
-      camera.current.lacet -= dx * 0.01;
-      camera.current.tangage = bornerTangage(camera.current.tangage + dy * 0.01);
+      camera.current = tourner(camera.current, dx, dy);
     },
     onPointerUp: () => {
       glisse.current = null;
@@ -132,12 +131,12 @@ export function useOrbite(initiale: Camera) {
       glisse.current = null;
     },
     onKeyDown: (e: KeyboardEvent<HTMLCanvasElement>) => {
+      // Les flèches font comme si on tirait la scène dans leur direction (12 px par appui).
       const c = camera.current;
-      const pasAngle = 0.12;
-      if (e.key === "ArrowLeft") c.lacet += pasAngle;
-      else if (e.key === "ArrowRight") c.lacet -= pasAngle;
-      else if (e.key === "ArrowUp") c.tangage = bornerTangage(c.tangage + pasAngle);
-      else if (e.key === "ArrowDown") c.tangage = bornerTangage(c.tangage - pasAngle);
+      if (e.key === "ArrowLeft") camera.current = tourner(c, -12, 0);
+      else if (e.key === "ArrowRight") camera.current = tourner(c, 12, 0);
+      else if (e.key === "ArrowUp") camera.current = tourner(c, 0, -12);
+      else if (e.key === "ArrowDown") camera.current = tourner(c, 0, 12);
       else if (e.key === "+" || e.key === "=") c.zoom = Math.min(1.8, c.zoom * 1.1);
       else if (e.key === "-") c.zoom = Math.max(0.6, c.zoom / 1.1);
       else return;
