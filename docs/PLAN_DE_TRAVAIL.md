@@ -7,9 +7,13 @@ En 14 séances de 2 h, on passe du perceptron à un mini-GPT entraîné en NumPy
 | Phase | Séances | Fil conducteur | Jalon de sortie (bloquant) |
 | --- | --- | --- | --- |
 | 1. Fondations | S1–S4 | Du neurone au MLP entraîné | MLP ≥ 95 % en test, gradients vérifiés |
-| 2. Optimisation du MLP | S5–S7 | Élagage et protocole expérimental | Problématique v1, banc d'essai reproductible |
-| 3. Transformer | S8–S11 | De l'attention au mini-GPT entraîné | 100 % des gradients vérifiés, texte généré |
+| 2. Transformer | S5–S8 | De l'attention au mini-GPT entraîné | 100 % des gradients vérifiés, texte généré, problématique v1 (MCOT) |
+| 3. Optimisation du MLP | S9–S11 | Élagage et protocole expérimental | Banc d'essai reproductible, problématique finale |
 | 4. Expériences et oral | S12–S14 | Élagage du Transformer, analyse, oral | Figures finales, diaporama, DOT |
+
+Le Transformer passe avant l'élagage du MLP : le modèle de référence de S4 est sauvegardé et attend S9. La problématique v1 est donc écrite en S8, à temps pour la MCOT.
+
+**Échéances SCEI 2027** (dates provisoires, à vérifier sur scei-concours.fr) : titre et MCOT du 14 janvier au **4 février** ; présentation et DOT du 24 février au 8 juin ; validation par le professeur encadrant du 10 au 18 juin.
 
 ## Déroulé type d'une séance et rituels anti-oubli
 
@@ -32,7 +36,7 @@ Les 14 séances suivent le même découpage. Ce cadre fixe compense la semaine d
 - **Relecture de 10 min la veille** : la fiche et la ligne *première action*. Facultatif, mais c'est le meilleur rapport effort/rétention.
 - **Les tests servent de mémoire** : on ne commence jamais une brique tant que la précédente n'a pas ses tests.
 
-Arborescence visée dès S1 : `src/` (une brique par fichier), `tests/`, `experiences/` (scripts et CSV), `figures/`, `docs/`, `journal.md`. `src/data.py` (la tokenisation déjà faite) sera réutilisé en S8.
+Arborescence visée dès S1 : `src/` (une brique par fichier), `tests/`, `experiences/` (scripts et CSV), `figures/`, `docs/`, `journal.md`. `src/data.py` (la tokenisation déjà faite) sera réutilisé en S5.
 
 ---
 
@@ -62,7 +66,7 @@ Arborescence visée dès S1 : `src/` (une brique par fichier), `tests/`, `experi
    - `σ'(z) = σ(z)(1 − σ(z))`. Résultat clé : **`∂L/∂z = p − y`**, à dériver au tableau (10 min).
    - Gradient sur un batch : `∇w = Xᵀ(p − y)/n` et `∂b = moyenne(p − y)`.
    - Rôle du pas `η` : trop grand, ça diverge ; trop petit, c'est lent.
-   - **Différences finies centrées** : `(L(w+εeᵢ) − L(w−εeᵢ)) / 2ε`. On attend une erreur relative < 1e-6. Cet outil servira jusqu'en S10.
+   - **Différences finies centrées** : `(L(w+εeᵢ) − L(w−εeᵢ)) / 2ε`. On attend une erreur relative < 1e-6. Cet outil servira jusqu'en S7.
 3. **Code**
    1. (10 min) `sigmoide` stable numériquement et sa dérivée. Test : `σ(0) = 0,5`.
    2. (20 min) `src/regression_logistique.py` : forward, coût, gradient.
@@ -99,71 +103,15 @@ Arborescence visée dès S1 : `src/` (une brique par fichier), `tests/`, `experi
    1. (15 min) `SoftmaxCrossEntropie` dans `couches.py`, avec son test numérique.
    2. (15 min) `src/donnees_chiffres.py` : chargement, one-hot, découpage avec une graine fixe.
    3. (25 min) Boucle mini-batch. Historique du coût et de la précision, en train et en validation.
-   4. (10 min) Architecture 64-128-10. `np.savez("modeles/mlp_ref.npz")` : c'est **le modèle de référence de toute la phase 2**. Matrice de confusion.
+   4. (10 min) Architecture 64-128-10. `np.savez("modeles/mlp_ref.npz")` : c'est **le modèle de référence de toute la phase 3** (élagage, S9 à S11). Matrice de confusion.
 4. **Ancrage, bilan de phase** : chacun explique en 2 min le trajet d'un pixel jusqu'à la prédiction, puis celui d'un gradient jusqu'à un poids. Ce qui bloque devient la priorité du journal.
 5. **Livrable** : `mlp_ref.npz`, précision de référence notée dans le journal, courbes d'apprentissage, matrice de confusion.
 
 ---
 
-## Phase 2 : Optimisation du MLP et naissance de la problématique
+## Phase 2 : Transformer
 
-### S5 : Premier élagage et pistes de problématique
-
-1. **Objectif** : mesurer combien de poids on peut retirer au modèle de référence sans perdre en précision, et écrire les premières pistes de problématique.
-2. **Théorie**
-   - Sur-paramétrisation : l'architecture 64-128-10 compte 9 610 paramètres.
-   - Élagage par magnitude non structuré : masque `M = |W| ≥ seuil`, puis `W ← W ⊙ M`, avec un taux d'élagage `s`.
-   - **Métriques d'optimisation** : précision, paramètres non nuls, taux de compression, mémoire (format creux CSR), temps d'inférence, FLOPs.
-   - Constat qui prépare S6 : une matrice dense à 90 % de zéros ne va pas plus vite en NumPy.
-3. **Code**
-   1. (20 min) `src/elagage.py` : `masque_magnitude(W, taux)` et `appliquer_masques`. Tests : la proportion de zéros est exacte et les plus grands poids sont conservés.
-   2. (20 min) Courbe de la précision en fonction de `s` ∈ {0, 10, …, 90, 95, 98, 99} %, sans réentraînement.
-   3. (10 min) Temps d'inférence à s = 0 et à s = 90 % : il ne change pas.
-   4. **(25 min) Problématique** : chacun propose seul 3 questions, puis on les met en commun. On note chaque piste selon 3 critères : mesurable avec notre code ? liée au thème de l'année ? faisable en 9 séances ? Exemples :
-      - « Dans quelle mesure peut-on réduire le nombre de paramètres d'un réseau sans dégrader ses performances, et quel critère d'élagage est le plus efficace ? »
-      - « L'élagage réduit-il réellement le coût de calcul, ou seulement le nombre de paramètres ? »
-      - « Toutes les têtes d'attention d'un Transformer sont-elles utiles ? »
-4. **Ancrage** : fiche n°5. Résumer la courbe en une phrase : « on retire X % des poids pour moins d'un point de précision perdu ».
-5. **Livrable** : `elagage.py` testé, figure précision vs taux, `docs/problematique.md` v0 avec 3 pistes classées.
-
-### S6 : Élagage itératif et structuré
-
-1. **Objectif** : comparer 4 stratégies d'élagage et obtenir un gain de temps **réel**.
-2. **Théorie**
-   - Réentraînement après élagage : il faut aussi masquer le gradient (`dW ⊙ M`), sinon les poids élagués repoussent.
-   - Élagage itératif (Han et al., 2015) : 20 % par étape, puis quelques époques de réentraînement.
-   - Seuil global ou seuil par couche : les couches ne sont pas toutes aussi redondantes.
-   - **Élagage structuré** : on retire des neurones entiers (colonnes de `W1`, lignes de `W2`). La matrice rétrécit vraiment, donc le temps baisse.
-   - En ouverture : l'hypothèse du billet de loterie (Frankle & Carbin, 2019).
-3. **Code**
-   1. (15 min) Gradient masqué dans `maj`. Test : un poids élagué vaut encore 0 après 10 itérations.
-   2. (20 min) Élagage itératif comparé au one-shot.
-   3. (15 min) Seuil global contre seuil par couche *(bonus si retard)*.
-   4. (15 min) `elaguer_neurones(modele, k)` renvoie un MLP plus petit. Mesure avec `time.perf_counter`, médiane de 100 répétitions sur un batch de 1000.
-4. **Ancrage** : redessiner de mémoire la courbe de S5 avant de la regarder. Fiche n°6 : tableau 2×2 (non structuré ou structuré, one-shot ou itératif).
-5. **Livrable** : figure avec 4 courbes, tableau temps / précision / paramètres.
-
-### S7 : Protocole expérimental et problématique v1
-
-1. **Objectif** : un banc d'essai reproductible, et une problématique v1 qui alimente la MCOT.
-2. **Théorie (ce que le jury évalue)**
-   - Graines avec `np.random.default_rng(graine)`. Moyenne ± écart-type sur 5 graines, avec barres d'erreur.
-   - Une seule variable à la fois, toujours une baseline.
-   - Mesures de temps : échauffement, répétitions, médiane, même machine, rien d'autre qui tourne.
-   - Prédiction théorique : une couche linéaire coûte environ `2·n·d_in·d_out` FLOPs. On confronte ce chiffre aux mesures.
-   - Une problématique se compose d'une question, d'une hypothèse, d'une grandeur mesurée et d'un critère de réponse.
-3. **Code**
-   1. (30 min) `experiences/banc.py` : `lancer(config) -> dict`. Chaque essai ajoute une ligne au CSV (la config et les métriques). Le tracé se fait dans un script séparé qui lit le CSV.
-   2. (20 min) Relancer S5 et S6 sur 5 graines, figures avec barres d'erreur.
-   3. (15 min) Problématique v1 dans `docs/problematique.md`, plus 5 références résumées (titre, idée, lien avec notre travail). C'est la base de la MCOT : positionnement, bibliographie commentée, problématique, objectifs.
-4. **Ancrage** : fiche n°7, la **checklist d'expérience** (graine, baseline, 5 essais, une variable, CSV). À relire avant chaque expérience jusqu'en S13.
-5. **Livrable** : `banc.py`, CSV, figures avec barres d'erreur, problématique et bibliographie v1. **Vérifier la date limite SCEI de la MCOT** et la noter dans le journal.
-
----
-
-## Phase 3 : Transformer
-
-### S8 : Embeddings et self-attention
+### S5 : Embeddings et self-attention
 
 1. **Objectif** : une attention à une tête avec masque causal, testée sur de vraies séquences tokenisées par `data.py`.
 2. **Théorie**
@@ -180,11 +128,11 @@ Arborescence visée dès S1 : `src/` (une brique par fichier), `tests/`, `experi
       - permuter les entrées permute les sorties ;
       - avec un seul token, `Y = V`.
    3. (15 min) Heatmap de `A` sur « bonjour le monde ».
-   4. (15 min) Chronométrage de l'attention pour T de 16 à 1024 avec `banc.py`, tracé en log-log. Noter la pente attendue (≈ 2) **avant** de mesurer.
-4. **Ancrage** : fiche n°8 (formule, dimensions `T×d` et `T×T`). Le softmax de S4 est réutilisé tel quel.
+   4. (15 min) Chronométrage de l'attention pour T de 16 à 1024 avec `time.perf_counter` (médiane de plusieurs répétitions), résultats dans un CSV, tracé en log-log. Noter la pente attendue (≈ 2) **avant** de mesurer. La mesure sera refaite proprement avec `banc.py` en S11.
+4. **Ancrage** : fiche n°5 (formule, dimensions `T×d` et `T×T`). Le softmax de S4 est réutilisé tel quel.
 5. **Livrable** : `attention.py` testé, heatmap, premier graphe log-log.
 
-### S9 : Multi-head, bloc et modèle complet (forward)
+### S6 : Multi-head, bloc et modèle complet (forward)
 
 1. **Objectif** : un mini-GPT complet dont le forward produit une distribution sur le vocabulaire.
 2. **Théorie**
@@ -195,7 +143,7 @@ Arborescence visée dès S1 : `src/` (une brique par fichier), `tests/`, `experi
    - MLP de position `d → 4d → d`, avec les classes `Lineaire` et `ReLU` de S3.
    - Nombre de paramètres ≈ `12·L·d_model² + |V|·d_model`.
 3. **Code**
-   1. (20 min) Multi-head avec une boucle sur les têtes. Test : `h = 1` redonne l'attention de S8.
+   1. (20 min) Multi-head avec une boucle sur les têtes. Test : `h = 1` redonne l'attention de S5.
    2. (10 min) LayerNorm. Test : moyenne 0 et variance 1 sur chaque ligne.
    3. (20 min) `src/transformer.py` : classes `Bloc` et `MiniGPT`. Config : `d_model = 32`, `h = 4`, `L = 2`, `T = 32`.
    4. (15 min) Tests :
@@ -203,10 +151,10 @@ Arborescence visée dès S1 : `src/` (une brique par fichier), `tests/`, `experi
       - **perte initiale ≈ ln|V|** ;
       - modifier le token t ne change aucune sortie de position < t ;
       - le nombre de paramètres comptés correspond à la formule.
-4. **Ancrage** : en début de S10, redessiner le bloc de mémoire. Fiche n°9.
+4. **Ancrage** : en début de S7, redessiner le bloc de mémoire. Fiche n°6.
 5. **Livrable** : forward complet testé.
 
-### S10 : Rétropropagation du Transformer (séance la plus risquée)
+### S7 : Rétropropagation du Transformer (séance la plus risquée)
 
 1. **Objectif** : le backward de chaque nouvelle brique, validé par différences finies.
 2. **Théorie**
@@ -220,12 +168,12 @@ Arborescence visée dès S1 : `src/` (une brique par fichier), `tests/`, `experi
    2. (20 min) Backward de l'attention à une tête et son test.
    3. (15 min) Backward de LayerNorm et son test.
    4. (15 min) Multi-head, bloc, puis modèle complet. Gradient vérifié sur **tous** les paramètres d'un micro-modèle (`d = 8`, `h = 2`, `T = 4`, `L = 1`), en float64, avec une erreur relative < 1e-5.
-4. **Ancrage** : fiche n°10 (les 4 backward). Moyen mnémotechnique : « le gradient d'un produit, c'est l'autre facteur transposé, placé pour que les dimensions collent ».
-5. **Livrable** : `test_gradients_transformer.py` vert. **En cas de retard, rattrapage obligatoire avant S11.**
+4. **Ancrage** : fiche n°7 (les 4 backward). Moyen mnémotechnique : « le gradient d'un produit, c'est l'autre facteur transposé, placé pour que les dimensions collent ».
+5. **Livrable** : `test_gradients_transformer.py` vert. **En cas de retard, rattrapage obligatoire avant S8.**
 
-### S11 : Entraînement du mini-GPT et problématique finale
+### S8 : Entraînement du mini-GPT et problématique v1
 
-1. **Objectif** : entraîner le modèle sur un corpus français, générer du texte et figer la problématique.
+1. **Objectif** : entraîner le modèle sur un corpus français, générer du texte et écrire la problématique v1, base de la MCOT.
 2. **Théorie**
    - Adam : moments `m` et `v`, correction de biais. C'est plus robuste que SGD sur un Transformer.
    - Batchs `(B, T)` tirés au hasard, avec une cible décalée d'un caractère.
@@ -235,9 +183,66 @@ Arborescence visée dès S1 : `src/` (une brique par fichier), `tests/`, `experi
    1. (15 min) `src/optimiseurs.py` : SGD et Adam, testés sur une quadratique.
    2. (20 min) Boucle d'entraînement, perte de validation périodique, sauvegarde des poids.
    3. (15 min) Génération, puis lancement de l'entraînement long en arrière-plan (il peut finir à la maison).
-   4. **(20 min) Problématique finale** : la phrase, 2 à 3 objectifs, et le plan d'expériences sous forme de tableau (configuration, mesure, hypothèse) pour S12 et S13.
+   4. **(20 min) Problématique v1** : chacun arrive avec 3 pistes écrites hors séance. On les met en commun et on note chacune selon 3 critères : mesurable avec notre code ? liée au thème de l'année ? faisable dans les séances restantes (S9 à S13) ? On retient une piste. Elle se compose d'une question, d'une hypothèse, d'une grandeur mesurée et d'un critère de réponse. Exemples :
+      - « Dans quelle mesure peut-on réduire le nombre de paramètres d'un réseau sans dégrader ses performances, et quel critère d'élagage est le plus efficace ? »
+      - « L'élagage réduit-il réellement le coût de calcul, ou seulement le nombre de paramètres ? »
+      - « Toutes les têtes d'attention d'un Transformer sont-elles utiles ? »
+   5. **Hors séance, avant le 4 février 2027** : 5 références résumées (titre, idée, lien avec notre travail), puis la MCOT rédigée et saisie sur SCEI (positionnement, bibliographie commentée, problématique, objectifs).
 4. **Ancrage** : comparer le texte généré avant et après entraînement. C'est une image mentale forte, à réutiliser à l'oral.
-5. **Livrable** : `modeles/gpt_ref.npz`, courbe de perte, 3 échantillons de texte, problématique finale et plan d'expériences.
+5. **Livrable** : `modeles/gpt_ref.npz`, courbe de perte, 3 échantillons de texte, `docs/problematique.md` v1 et bibliographie. **MCOT saisie sur SCEI avant le 4 février 2027.**
+
+---
+
+## Phase 3 : Optimisation du MLP et problématique finale
+
+### S9 : Premier élagage et problématique à l'épreuve
+
+1. **Objectif** : mesurer combien de poids on peut retirer au modèle de référence de S4 (`mlp_ref.npz`) sans perdre en précision, et confronter la problématique v1 à ces premières mesures.
+2. **Théorie**
+   - Sur-paramétrisation : l'architecture 64-128-10 compte 9 610 paramètres.
+   - Élagage par magnitude non structuré : masque `M = |W| ≥ seuil`, puis `W ← W ⊙ M`, avec un taux d'élagage `s`.
+   - **Métriques d'optimisation** : précision, paramètres non nuls, taux de compression, mémoire (format creux CSR), temps d'inférence, FLOPs.
+   - Constat qui prépare S10 : une matrice dense à 90 % de zéros ne va pas plus vite en NumPy.
+3. **Code**
+   1. (20 min) `src/elagage.py` : `masque_magnitude(W, taux)` et `appliquer_masques`. Tests : la proportion de zéros est exacte et les plus grands poids sont conservés.
+   2. (20 min) Courbe de la précision en fonction de `s` ∈ {0, 10, …, 90, 95, 98, 99} %, sans réentraînement.
+   3. (10 min) Temps d'inférence à s = 0 et à s = 90 % : il ne change pas.
+   4. **(25 min) Problématique à l'épreuve** : relire la v1 écrite en S8. Ces premières mesures confirment-elles l'hypothèse, l'écartent-elles, ou obligent-elles à la préciser ? On note ce qui change dans `docs/problematique.md` (v1.5).
+4. **Ancrage** : fiche n°9. Résumer la courbe en une phrase : « on retire X % des poids pour moins d'un point de précision perdu ».
+5. **Livrable** : `elagage.py` testé, figure précision vs taux, `docs/problematique.md` v1.5.
+
+### S10 : Élagage itératif et structuré
+
+1. **Objectif** : comparer 4 stratégies d'élagage et obtenir un gain de temps **réel**.
+2. **Théorie**
+   - Réentraînement après élagage : il faut aussi masquer le gradient (`dW ⊙ M`), sinon les poids élagués repoussent.
+   - Élagage itératif (Han et al., 2015) : 20 % par étape, puis quelques époques de réentraînement.
+   - Seuil global ou seuil par couche : les couches ne sont pas toutes aussi redondantes.
+   - **Élagage structuré** : on retire des neurones entiers (colonnes de `W1`, lignes de `W2`). La matrice rétrécit vraiment, donc le temps baisse.
+   - En ouverture : l'hypothèse du billet de loterie (Frankle & Carbin, 2019).
+3. **Code**
+   1. (15 min) Gradient masqué dans `maj`. Test : un poids élagué vaut encore 0 après 10 itérations.
+   2. (20 min) Élagage itératif comparé au one-shot.
+   3. (15 min) Seuil global contre seuil par couche *(bonus si retard)*.
+   4. (15 min) `elaguer_neurones(modele, k)` renvoie un MLP plus petit. Mesure avec `time.perf_counter`, médiane de 100 répétitions sur un batch de 1000.
+4. **Ancrage** : redessiner de mémoire la courbe de S9 avant de la regarder. Fiche n°10 : tableau 2×2 (non structuré ou structuré, one-shot ou itératif).
+5. **Livrable** : figure avec 4 courbes, tableau temps / précision / paramètres.
+
+### S11 : Protocole expérimental et problématique finale
+
+1. **Objectif** : un banc d'essai reproductible, et la problématique finale avec son plan d'expériences.
+2. **Théorie (ce que le jury évalue)**
+   - Graines avec `np.random.default_rng(graine)`. Moyenne ± écart-type sur 5 graines, avec barres d'erreur.
+   - Une seule variable à la fois, toujours une baseline.
+   - Mesures de temps : échauffement, répétitions, médiane, même machine, rien d'autre qui tourne.
+   - Prédiction théorique : une couche linéaire coûte environ `2·n·d_in·d_out` FLOPs. On confronte ce chiffre aux mesures.
+   - Une problématique se compose d'une question, d'une hypothèse, d'une grandeur mesurée et d'un critère de réponse.
+3. **Code**
+   1. (30 min) `experiences/banc.py` : `lancer(config) -> dict`. Chaque essai ajoute une ligne au CSV (la config et les métriques). Le tracé se fait dans un script séparé qui lit le CSV.
+   2. (20 min) Relancer S9 et S10 sur 5 graines, figures avec barres d'erreur.
+   3. (15 min) Problématique finale dans `docs/problematique.md` : la phrase, 2 à 3 objectifs, et le plan d'expériences sous forme de tableau (configuration, mesure, hypothèse) pour S12 et S13. Bibliographie complétée.
+4. **Ancrage** : fiche n°11, la **checklist d'expérience** (graine, baseline, 5 essais, une variable, CSV). À relire avant chaque expérience jusqu'en S13.
+5. **Livrable** : `banc.py`, CSV, figures avec barres d'erreur, problématique finale et plan d'expériences. L'étape 2 SCEI (présentation et DOT) est ouverte depuis le 24 février 2027 : le noter dans le journal.
 
 ---
 
@@ -245,7 +250,7 @@ Arborescence visée dès S1 : `src/` (une brique par fichier), `tests/`, `experi
 
 ### S12 : Élagage du Transformer
 
-1. **Objectif** : appliquer au Transformer les outils de la phase 2, en particulier l'élagage de têtes.
+1. **Objectif** : appliquer au Transformer les outils de la phase 3, en particulier l'élagage de têtes.
 2. **Théorie**
    - Importance d'une tête : hausse de la perte quand on masque cette tête (Michel et al., 2019). Alternatives : norme de la sortie, entropie de `A`.
    - Retirer une tête est un élagage structuré, donc un vrai gain de calcul. Les MLP représentent environ 2/3 des paramètres d'un bloc.
@@ -254,7 +259,7 @@ Arborescence visée dès S1 : `src/` (une brique par fichier), `tests/`, `experi
    2. (25 min) Scores d'importance, retrait tête par tête, courbe de la perte en fonction du nombre de têtes retirées.
    3. (20 min) Élagage par magnitude des MLP contre élagage de l'attention.
    4. (10 min) Temps d'inférence en fonction du nombre de têtes conservées.
-4. **Ancrage** : reprendre le tableau 2×2 de S6, appliqué cette fois au Transformer.
+4. **Ancrage** : reprendre le tableau 2×2 de S10, appliqué cette fois au Transformer.
 5. **Livrable** : CSV, figures, heatmaps des têtes jugées utiles et inutiles.
 
 ### S13 : Campagne finale et analyse
@@ -293,10 +298,9 @@ Le jury ne valorise pas « avoir codé un Transformer », car des tutoriels exis
 | Séance | Étape | Production |
 | --- | --- | --- |
 | S1–S4 | Rien à formuler. Noter seulement une ligne *étonnement* par séance | Journal |
-| S5 | 3 pistes, classées selon 3 critères | `problematique.md` v0 |
-| S6 | Les premières mesures confirment ou écartent des pistes, une piste est retenue | v0.5 |
-| S7 | Problématique v1, bibliographie, objectifs | v1, base de la MCOT |
-| S8–S9 | Prédictions théoriques écrites **avant** de mesurer | Hypothèses chiffrées |
+| S5–S6 | Prédictions théoriques écrites **avant** de mesurer (pente 2 de l'attention, perte initiale ≈ ln\|V\|) | Hypothèses chiffrées |
+| S6–S8 | Hors séance, chacun écrit 3 pistes ; en S8, mise en commun, classement selon 3 critères, une piste retenue | `problematique.md` v1, base de la MCOT (avant le 4 février) |
+| S9–S10 | Les premières mesures d'élagage confirment, écartent ou précisent l'hypothèse | v1.5 |
 | S11 | Problématique finale et plan d'expériences | v2 |
 | S12–S13 | Résultats et confrontation à la théorie | Figures finales |
 | S14 | Conclusion, limites, prolongements | DOT, diaporama |
@@ -310,8 +314,8 @@ Axes d'initiative possibles :
 
 ## Règles de rattrapage pendant les vacances
 
-- **S4, S7 et S10 sont bloquantes** : tout retard est rattrapé aux vacances suivantes, avant d'avancer.
-- Ce qui peut sauter en cas de retard : les éléments marqués *bonus* (spirale en S3, seuil global contre par couche en S6, encodage sinusoïdal en S9).
+- **S4, S7 et S11 sont bloquantes** : tout retard est rattrapé aux vacances suivantes, avant d'avancer.
+- Ce qui peut sauter en cas de retard : les éléments marqués *bonus* (spirale en S3, encodage sinusoïdal en S6, seuil global contre par couche en S10).
 - Une séance de rattrapage suit exactement le même format de 2 h, rituels compris.
 - Si on doit s'arrêter au milieu d'une brique, on laisse un test qui échoue, nommé d'après la tâche suivante. Il indique où reprendre.
 

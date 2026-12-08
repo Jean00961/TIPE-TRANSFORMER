@@ -19,8 +19,8 @@ Le déroulé séance par séance est dans [docs/PLAN_DE_TRAVAIL.md](docs/PLAN_DE
 | Phase | Séances | Contenu | Jalon de sortie |
 | --- | --- | --- | --- |
 | 1. Fondations | S1–S4 | Neurone, perceptron, descente de gradient, MLP, rétropropagation, softmax | MLP ≥ 95 % de précision en test, gradients vérifiés numériquement |
-| 2. Optimisation du MLP | S5–S7 | Élagage par magnitude, itératif, structuré ; protocole expérimental | Problématique v1, banc d'essai reproductible |
-| 3. Transformer | S8–S11 | Embeddings, self-attention, multi-head, bloc, backward, entraînement | Tous les gradients vérifiés, texte généré |
+| 2. Transformer | S5–S8 | Embeddings, self-attention, multi-head, bloc, backward, entraînement | Tous les gradients vérifiés, texte généré, problématique v1 (MCOT) |
+| 3. Optimisation du MLP | S9–S11 | Élagage par magnitude, itératif, structuré ; protocole expérimental | Banc d'essai reproductible, problématique finale |
 | 4. Expériences et oral | S12–S14 | Élagage des têtes d'attention et des MLP, analyse, mise en forme | Figures finales, diaporama, DOT |
 
 Chaque brique est écrite puis testée séparément avant de passer à la suivante, avec des dimensions minuscules au départ. Chaque gradient écrit à la main est comparé à un gradient calculé par différences finies.
@@ -49,7 +49,7 @@ Chaque brique est écrite puis testée séparément avant de passer à la suivan
 
 ### Problématique et axes d'étude
 
-La problématique sera fixée à partir de la séance 5, une fois les premières mesures d'élagage obtenues. Elle sera ensuite affinée en S7 (version pour la MCOT), puis en S11 (version finale). Pistes envisagées :
+Les pistes sont formulées pendant la phase Transformer. La problématique v1 est fixée en S8, à temps pour la MCOT (saisie sur SCEI du 14 janvier au 4 février 2027). Elle est ensuite confrontée aux premières mesures d'élagage du MLP (S9, S10), puis figée en S11 avec le plan d'expériences. Pistes envisagées :
 
 - Quelle proportion des poids d'un réseau peut-on retirer sans dégrader ses performances, et quel critère d'élagage est le plus efficace ?
 - L'élagage réduit-il réellement le coût de calcul, ou seulement le nombre de paramètres ?
@@ -75,10 +75,10 @@ TIPE-TRANSFORMER/
 │   ├── verif_gradient.py  # gradient par différences finies (S2, à venir)
 │   ├── couches.py         # Lineaire, ReLU, softmax + cross-entropy (S3–S4, à venir)
 │   ├── mlp.py             # MLP et boucle d'entraînement (S3–S4, à venir)
-│   ├── elagage.py         # masques, élagage non structuré et structuré (S5–S6, à venir)
-│   ├── attention.py       # self-attention, multi-head (S8–S9, à venir)
-│   ├── transformer.py     # bloc et mini-GPT (S9–S11, à venir)
-│   └── optimiseurs.py     # SGD, Adam (S11, à venir)
+│   ├── elagage.py         # masques, élagage non structuré et structuré (S9–S10, à venir)
+│   ├── attention.py       # self-attention, multi-head (S5–S6, à venir)
+│   ├── transformer.py     # bloc et mini-GPT (S6–S8, à venir)
+│   └── optimiseurs.py     # SGD, Adam (S8, à venir)
 ├── tests/                 # un fichier de tests par brique
 ├── experiences/           # banc d'essai et résultats CSV
 ├── figures/
@@ -129,17 +129,17 @@ Sur un lecteur réseau comme `U:`, Vite ne trouve pas les fichiers (chemin rése
 - [ ] Couches `Lineaire` et `ReLU` avec backward, MLP qui résout XOR
 - [ ] Softmax, cross-entropy, mini-batch : MLP de référence ≥ 95 % sur les chiffres 8×8
 
-**Phase 2 : Optimisation du MLP**
-- [ ] Élagage par magnitude en une fois : courbe précision / taux d'élagage
-- [ ] Élagage itératif avec réentraînement, élagage structuré, mesure du temps
-- [ ] Banc d'essai reproductible (graines, CSV) et problématique v1
-
-**Phase 3 : Transformer**
+**Phase 2 : Transformer**
 - [x] Tokenisation par caractères (`stoi`, `itos`, `encoder`, `decoder`)
 - [ ] Embedding et self-attention avec masque causal
 - [ ] Multi-head, LayerNorm, bloc et mini-GPT (forward)
 - [ ] Backward de toutes les briques, vérifié par différences finies
-- [ ] Entraînement avec Adam et génération de texte
+- [ ] Entraînement avec Adam, génération de texte et problématique v1 (MCOT)
+
+**Phase 3 : Optimisation du MLP**
+- [ ] Élagage par magnitude en une fois : courbe précision / taux d'élagage
+- [ ] Élagage itératif avec réentraînement, élagage structuré, mesure du temps
+- [ ] Banc d'essai reproductible (graines, CSV) et problématique finale
 
 **Phase 4 : Expériences et oral**
 - [ ] Élagage des têtes d'attention et des MLP du Transformer

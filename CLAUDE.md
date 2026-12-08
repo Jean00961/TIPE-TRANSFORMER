@@ -55,7 +55,7 @@ Quand on demande de « préparer la fiche de la séance de demain », suivre ces
 3. **Choisir la séance N à préparer** :
    - si `journal.md` contient une entrée pour la séance courante, alors N = séance courante + 1 ;
    - sinon, la séance n'a pas eu lieu (vacances, absence) : on garde la même séance, on met à jour la date et on le signale dans `etat.resume` ;
-   - si la séance précédente est **bloquante** (S4, S7, S10) et que son jalon n'est pas atteint, on ne passe pas à la suite : la fiche N reprend ce qui manque, avec une alerte.
+   - si la séance précédente est **bloquante** (S4, S7, S11) et que son jalon n'est pas atteint, on ne passe pas à la suite : la fiche N reprend ce qui manque, avec une alerte.
 4. Lire dans `docs/PLAN_DE_TRAVAIL.md` la section de la séance N, ainsi que le déroulé type, les règles de rattrapage et le fil rouge de la problématique.
 5. **Écrire `tableau-de-bord/seances/SNN.json`** en adaptant le plan à l'état réel. Prendre `S01.json` comme modèle de structure et de ton. Points à respecter :
    - `date` : la date du mardi (le lendemain). `genere_le` : la date du jour. `pilote` et `copilote` : alterner à chaque séance, à partir des noms de `index.json` → `binome`.
