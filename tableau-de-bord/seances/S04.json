@@ -1,0 +1,363 @@
+{
+  "id": "S04",
+  "numero": 4,
+  "titre": "Classification multiclasse sur données réelles",
+  "date": "2026-12-15",
+  "phase": 1,
+  "pilote": "Martin",
+  "copilote": "Jean",
+  "genere_le": "2026-12-08",
+  "objectif": "Passer le MLP de S3 de 2 à 10 classes avec le softmax, l'entropie croisée multiclasse et les mini-lots. Il faut atteindre au moins 95 % de précision en test sur les chiffres manuscrits 8×8, puis sauvegarder ce modèle de référence pour la phase d'élagage.",
+
+  "etat": {
+    "resume": "Fiche écrite le 8 décembre, jour de S3 : l'état final de S3 n'est donc pas encore connu. S1 et S2 sont finies (13 tests verts en S2, figure des coûts selon $\\eta$). S3 est en cours : à cette date, `sigmoide` et `verif_gradient.py` sont écrits, mais `Lineaire`, `ReLU`, `MLP` et leurs tests ne le sont pas encore. Les fichiers de S4 sont prêts dans `S4/` : guide détaillé (`S4/GUIDE.md`), squelettes commentés avec des valeurs de contrôle vérifiées sur une solution de référence, tests à compléter, et une copie hors ligne des données.",
+    "reliquats": [
+      "S3 : `Lineaire`, `ReLU`, leurs tests de gradient et `MLP.avant/arriere/maj` doivent être finis : S4 les recopie (voir `S4/GUIDE.md`, partie 0.2).",
+      "S3 : la figure de XOR et les bonus, s'ils ne sont pas finis, se font à la maison. Ils ne bloquent pas S4."
+    ],
+    "alertes": [
+      "S4 est **bloquante** : c'est le jalon de la phase 1 (MLP ≥ 95 % en test). Sans lui, on rattrape pendant les vacances de Noël, avant S5 (mardi 5 janvier).",
+      "Le plan a changé : les phases « Transformer » (désormais S5 à S8) et « Optimisation du MLP » (S9 à S11) sont inversées. Le modèle `mlp_ref.npz` servira en S9.",
+      "Échéance SCEI : titre et MCOT à saisir **du 14 janvier au 4 février 2027**. La problématique v1 est prévue en S8 (26 janvier). Noter dès maintenant les étonnements.",
+      "scikit-learn doit être installé avant mardi (commande dans `S4/GUIDE.md`, partie 0.3). Si `pip` est bloqué, la version B de `charger_chiffres` lit `S4/donnees/chiffres.npz`.",
+      "Un test dont le corps est `pass` **passe** : chercher les `pass` restants dans `S3/` avec la commande de `S4/GUIDE.md`, partie 0.2."
+    ]
+  },
+
+  "acquis": [
+    "Écrire le softmax et démontrer son invariance par translation, qui justifie la version stable.",
+    "Dériver $\\partial L/\\partial Z = (P - Y)/n$ pour softmax et entropie croisée, à partir de $\\ln p_j = z_j - \\ln \\sum_m e^{z_m}$.",
+    "Expliquer pourquoi on fusionne le softmax et la perte en une seule brique.",
+    "Expliquer les mini-lots, les époques et le mélange à chaque époque.",
+    "Justifier le découpage entraînement / validation / test et reconnaître le surapprentissage sur des courbes.",
+    "Lire une matrice de confusion."
+  ],
+
+  "deroule": [
+    { "debut": 0, "fin": 10, "titre": "Rappel actif", "qui": "Chacun seul", "contenu": "Chacun répond de tête aux questions de rappel sur S3, puis on compare avec la fiche n°3. Si les trois formules du backward ne reviennent pas, on refait la méthode des dimensions au tableau (3 min)." },
+    { "debut": 10, "fin": 15, "titre": "Relance", "qui": "Pilote", "contenu": "`python -m pytest -v` dans `S3/`, puis dans `S4/`. Vérifier que les tests de S3 sont vraiment écrits. Sinon, le reliquat de S3 passe en premier." },
+    { "debut": 15, "fin": 40, "titre": "Théorie", "qui": "Les deux", "contenu": "Les 6 notions ci-dessous. Au tableau : l'invariance du softmax par translation, la dérivation de $(P - Y)/n$, et le graphe du 64-128-10 avec toutes les formes (voir aussi `S4/GUIDE.md`, partie 3)." },
+    { "debut": 40, "fin": 105, "titre": "Code", "qui": "Pilote au clavier, copilote vérifie les dimensions", "contenu": "Les tâches ci-dessous dans l'ordre, chacune vérifiée par sa **valeur de contrôle**, puis par son test. Minimum vital : de « Recopier S3 » à « Boucle d'entraînement », puis l'entraînement et la sauvegarde du modèle de référence." },
+    { "debut": 105, "fin": 115, "titre": "Explication croisée", "qui": "Copilote", "contenu": "**Bilan de la phase 1.** Jean explique sans écran le trajet d'un pixel jusqu'à la prédiction. Martin explique celui d'un gradient jusqu'à un poids de la première couche. Puis questions croisées (`S4/GUIDE.md`, partie 6)." },
+    { "debut": 115, "fin": 120, "titre": "Clôture", "qui": "Pilote", "contenu": "Remplir `S4/journal.md` avec la **précision de référence en test**, commit « S4 » avec `modeles/mlp_ref.npz`, push sur `main`." }
+  ],
+
+  "rappel_actif": [
+    {
+      "question": "Les trois formules du backward de `Lineaire`, avec la forme de chaque objet ($X$ `(n, d_e)`, $W$ `(d_e, d_s)`).",
+      "reponse": "Avec $G = \\partial L/\\partial Z$ `(n, d_s)` : $\\partial L/\\partial W = X^\\top G$ `(d_e, d_s)`, $\\partial L/\\partial b = \\sum_\\text{lignes} G$ `(d_s,)`, $\\partial L/\\partial X = G W^\\top$ `(n, d_e)`. On les retrouve par les dimensions."
+    },
+    {
+      "question": "Que met `ReLU` en cache, et que fait son backward ?",
+      "reponse": "Le masque `Z > 0`. Le backward renvoie `G * masque` (produit terme à terme, pas `@`) : le gradient passe là où le neurone était actif."
+    },
+    {
+      "question": "Pourquoi ne pas initialiser tous les poids à la même valeur ? Écrire l'init de He.",
+      "reponse": "Les neurones resteraient identiques (même calcul, même gradient, pour toujours). He : $W \\sim \\mathcal{N}(0,\\ 2/d_e)$, $b = 0$ ; `rng.normal` prend l'écart-type $\\sqrt{2/d_e}$."
+    },
+    {
+      "question": "Que donne `P - y` si `P` est `(4, 1)` et `y` est `(4,)` ?",
+      "reponse": "Une matrice `(4, 4)` par broadcasting, sans erreur : le réseau apprend n'importe quoi. D'où `assert P.shape == Y.shape` dans la perte, conservé en S4."
+    }
+  ],
+
+  "theorie": [
+    {
+      "id": "t1",
+      "titre": "Le softmax et sa stabilité",
+      "duree": 5,
+      "au_tableau": true,
+      "contenu": "Le réseau sort 10 scores, les **logits** $z_0, \\dots, z_9$. Le softmax les transforme en probabilités : chaque $p_j \\in\\ ]0, 1[$, leur somme vaut 1, et l'ordre est conservé.\n\n**Invariance par translation** (au tableau) :\n$$\\text{softmax}(z - c)_j = \\frac{e^{-c}\\, e^{z_j}}{e^{-c}\\sum_m e^{z_m}} = \\text{softmax}(z)_j$$\nOn prend $c = \\max_j z_j$ : le plus grand exposant vaut 0, donc plus de débordement ($e^{1000}$ = `inf`), et le résultat est exactement le même.\n\n**Lien avec S2** : avec 2 classes, $\\text{softmax}(z_1, z_2)_1 = \\sigma(z_1 - z_2)$. Contrôle : `softmax([[1.5, -0.5]])[0, 0]` ≈ 0,8808 $= \\sigma(2)$.",
+      "formule": "p_j = \\frac{e^{z_j - \\max z}}{\\sum_m e^{z_m - \\max z}}",
+      "dimensions": "$Z$ et $P$ : `(n, 10)` · `Z.max(axis=1, keepdims=True)` : `(n, 1)`",
+      "piege": "`Z.max(axis=1)` sans `keepdims` a la forme `(n,)` et ne se soustrait pas ligne par ligne. Et `axis=0` normaliserait les colonnes."
+    },
+    {
+      "id": "t2",
+      "titre": "Entropie croisée multiclasse : encore P − Y",
+      "duree": 8,
+      "au_tableau": true,
+      "contenu": "**One-hot** : l'étiquette 3 devient $(0,0,0,1,0,\\dots,0)$, donc $Y$ est `(n, 10)` comme $P$.\n\n**Perte** : $L = -\\sum_j y_j \\ln p_j = -\\ln p_c$ pour un exemple de classe $c$. Un réseau qui ne sait rien répond $1/10$ partout : $L = \\ln 10 \\approx 2{,}303$, la perte initiale attendue.\n\n**Dérivation** (au tableau) :\n$$\\ln p_j = z_j - \\ln \\sum_m e^{z_m} \\quad\\Rightarrow\\quad \\frac{\\partial \\ln p_j}{\\partial z_i} = \\delta_{ij} - p_i$$\n$$\\frac{\\partial L}{\\partial z_i} = -\\sum_j y_j(\\delta_{ij} - p_i) = p_i - y_i \\quad \\text{car } \\textstyle\\sum_j y_j = 1$$\nSur un lot, avec la moyenne : $(P - Y)/n$. **La même formule qu'en S2 et S3.**\n\n**Pourquoi fusionner** softmax et perte : séparé, le softmax a une jacobienne $\\partial p_j/\\partial z_i = p_j(\\delta_{ij} - p_i)$, de taille $10 \\times 10$ par exemple, et la perte diviserait par $P$. Une fois fusionnés, il reste $(P - Y)/n$. La jacobienne reviendra en S7, dans le backward de l'attention.",
+      "formule": "\\frac{\\partial L}{\\partial Z} = \\frac{P - Y}{n}",
+      "dimensions": "$Z$, $P$, $Y$, $\\partial L/\\partial Z$ : `(n, 10)` · $L$ : scalaire",
+      "piege": "`np.log(softmax(Z))` donne `-inf` dès qu'une probabilité vaut 0 en flottants. On calcule `log_P = Zc - log(somme(exp(Zc)))`. Et sans la division par $n$, le test de gradient donne 0,6 exactement (pour $n = 4$)."
+    },
+    {
+      "id": "t3",
+      "titre": "Mini-lots et époques",
+      "duree": 4,
+      "au_tableau": false,
+      "contenu": "Une **époque** est un passage complet sur les 1078 images d'entraînement. Avec des lots de 32 : $\\lceil 1078/32 \\rceil = 34$ pas par époque, le dernier lot ayant 22 images.\n- Le gradient d'un lot tiré au hasard est une **estimation** du gradient complet : juste en moyenne, mais bruitée. On fait 34 fois plus de pas pour le même calcul.\n- On **mélange** à chaque époque, avec une nouvelle permutation tirée du même `rng`.\n- 30 époques prennent moins d'une seconde (référence : 0,4 s), ce qui sera décisif pour les campagnes d'élagage.\n\nGrâce au $1/n$ de la perte, l'ordre de grandeur du gradient ne dépend pas de la taille du lot.",
+      "formule": "\\text{pas par époque} = \\left\\lceil \\frac{n_\\text{train}}{\\text{taille du lot}} \\right\\rceil",
+      "dimensions": "un lot : $X$ `(32, 64)`, $Y$ `(32, 10)`",
+      "piege": "Recréer un `rng` à graine fixe dans `mini_lots` : toutes les époques ont alors le même ordre."
+    },
+    {
+      "id": "t4",
+      "titre": "Entraînement, validation, test, et surapprentissage",
+      "duree": 4,
+      "au_tableau": false,
+      "contenu": "Découpage au hasard, avec une graine fixe : **1078 / 359 / 360** (60 / 20 / 20 %).\n- **Entraînement** : ajuster les poids.\n- **Validation** : choisir $\\eta$, le nombre d'époques et la largeur, et surveiller le surapprentissage.\n- **Test** : mesurer **une seule fois**, à la fin. Si on règle sur le test, sa précision devient optimiste.\n\n**Surapprentissage** : le coût d'entraînement baisse toujours, alors que celui de validation stagne. Référence à l'époque 30 : coût 0,084 contre 0,129, précision 98,2 % contre 96,4 %.\n\n**Normalisation** : on divise les pixels (0 à 16) par 16. Sans elle, avec $\\eta = 0{,}1$, le coût remonte de 0,89 à 1,55 entre les époques 1 et 2.",
+      "formule": "",
+      "dimensions": "$X$ `(1797, 64)` puis `(1078, 64)`, `(359, 64)` et `(360, 64)`",
+      "piege": "Mélanger `X` et `y` avec deux permutations différentes : chaque image perd son étiquette, et le coût reste vers $\\ln 10$."
+    },
+    {
+      "id": "t5",
+      "titre": "Précision et matrice de confusion",
+      "duree": 2,
+      "au_tableau": false,
+      "contenu": "La prédiction est l'`argmax` des logits sur chaque ligne. Pas besoin du softmax : il conserve l'ordre.\n\nDans la matrice de confusion $M$ `(10, 10)`, $M_{ij}$ compte les images de vraie classe $i$ prédites $j$. La diagonale contient les bonnes réponses, et la précision vaut $\\text{trace}(M)/\\sum M$. Hors de la diagonale, on lit **quelles** erreurs le réseau fait.",
+      "formule": "\\text{précision} = \\frac{\\text{tr}(M)}{\\sum_{i,j} M_{ij}}",
+      "dimensions": "`predire(X)` : `(n,)` · $M$ : `(10, 10)`",
+      "piege": "`M[y_vrai, y_predit] += 1` sans boucle ne compte qu'une fois les doublons : utiliser une boucle ou `np.add.at`."
+    },
+    {
+      "id": "t6",
+      "titre": "Le graphe de calcul du 64-128-10",
+      "duree": 2,
+      "au_tableau": true,
+      "contenu": "Pour un lot de 32 :\n$X$ `(32, 64)` → `Lineaire(64, 128)` → $Z_1$ `(32, 128)` → `ReLU` → $H$ `(32, 128)` → `Lineaire(128, 10)` → logits $Z_2$ `(32, 10)` → `SoftmaxEntropieCroisee` → $L$.\n\nBackward : la perte renvoie $(P - Y)/32$ `(32, 10)`, puis le chemin de S3 : $dW_2 = H^\\top G_2$ `(128, 10)`, et $dW_1 = X^\\top G_1$ `(64, 128)`.\n\n**Plus d'activation après la dernière couche** : le softmax est dans la perte.\n\nParamètres : $64 \\times 128 + 128 + 128 \\times 10 + 10 = 9\\,610$.",
+      "formule": "",
+      "dimensions": "voir chaque étape ci-dessus",
+      "piege": "Garder la `Sigmoide` de S3 en sortie : le test de gradient passe quand même, mais l'apprentissage se dégrade."
+    }
+  ],
+
+  "taches": [
+    {
+      "id": "c0",
+      "titre": "Recopier S3",
+      "duree": 5,
+      "fichier": "S4/src/couches.py",
+      "bonus": false,
+      "etapes": [
+        "**Avant tout** : si `Lineaire`, `ReLU`, `MLP` ou leurs tests de gradient manquent dans `S3/`, les finir d'abord (reliquat, 25 min au plus, en suivant `S3/GUIDE.md`, tâches 2 à 5).",
+        "**Étape 1** : depuis la racine, `Copy-Item S3\\src\\verif_gradient.py S4\\src\\` puis `Copy-Item S3\\tests\\test_verif_gradient.py S4\\tests\\`.",
+        "**Étape 2** : recopier le **corps** de `Lineaire` et `ReLU` de `S3/src/couches.py` dans `S4/src/couches.py`.",
+        "**Étape 3** : recopier dans `S4/tests/test_couches.py` les tests `test_lineaire_valeurs_a_la_main`, `test_relu_valeurs` et `test_gradient_lineaire_en_W`, puis décommenter les imports.",
+        "**Contrôle** : `Lineaire(2, 4, np.random.default_rng(0)).W[0]` ≈ `[0.1257, -0.1321, 0.6404, 0.1049]`, comme en S3."
+      ],
+      "test": "Dans `S4/`, `pytest` est vert avec les tests recopiés **écrits**."
+    },
+    {
+      "id": "c1",
+      "titre": "Softmax stable",
+      "duree": 5,
+      "fichier": "S4/src/couches.py",
+      "bonus": false,
+      "etapes": [
+        "**`softmax(Z)`** : `Z` `(n, k)` → `P` `(n, k)`, chaque ligne somme à 1.",
+        "**Étape 1** : `Zc = Z - Z.max(axis=1, keepdims=True)` (notion 1).",
+        "**Étape 2** : `E = np.exp(Zc)`, puis diviser chaque ligne par `E.sum(axis=1, keepdims=True)`.",
+        "**Contrôle** : `softmax([[1., 2., 3.]])` ≈ `[[0.0900, 0.2447, 0.6652]]` ; `softmax(np.zeros((1, 4)))` = 0,25 partout ; `softmax([[1000., 1000.], [1000., 0.]])` = `[[0.5, 0.5], [1., 0.]]` **sans warning** ; `softmax([[1.5, -0.5]])[0, 0]` ≈ 0,8808 $= \\sigma(2)$.",
+        "**Piège 1** : essayer dans IDLE `np.ones((2, 3)).max(axis=1).shape`, puis avec `keepdims=True`.",
+        "**Piège 2** : `axis=0` normalise les colonnes."
+      ],
+      "test": "`test_softmax_valeurs`, `test_softmax_lignes_somment_a_1`, `test_softmax_invariant_par_translation` et `test_softmax_stable` (avec `np.errstate(over='raise', invalid='raise')`)."
+    },
+    {
+      "id": "c2",
+      "titre": "Perte : softmax et entropie croisée fusionnés",
+      "duree": 8,
+      "fichier": "S4/src/couches.py",
+      "bonus": false,
+      "etapes": [
+        "**`avant(Z, Y)`**, étape 1 : `assert Z.shape == Y.shape` (Y one-hot `(n, k)`).",
+        "**Étape 2** : `log_P = Zc - np.log(np.exp(Zc).sum(axis=1, keepdims=True))` avec `Zc` comme dans `softmax`. Garder `self.P = np.exp(log_P)` et `self.Y`.",
+        "**Étape 3** : renvoyer `float(-np.sum(Y * log_P) / n)`.",
+        "**`arriere()`** : renvoyer `(P - Y) / n`.",
+        "**Contrôle 1** : `Z = np.zeros((2, 10))`, `Y` = one-hot de 3 et 7 : $L = \\ln 10 \\approx 2{,}3026$. La première ligne de `arriere()` vaut 0,05 partout, sauf $-0{,}45$ en colonne 3.",
+        "**Contrôle 2** : `Z = [[2., 1., 0.]]`, `Y = [[1., 0., 0.]]` : $L \\approx 0{,}4076$ et `arriere()` ≈ `[[-0.3348, 0.2447, 0.0900]]`. Avec `Y = [[0., 0., 1.]]` : $L \\approx 2{,}4076$.",
+        "**Piège** : erreur relative de 0,6 exactement dans le test de gradient : la division par $n = 4$ est oubliée."
+      ],
+      "test": "`test_perte_valeurs`, `test_perte_refuse_mauvaise_forme`, `test_perte_arriere_vaut_p_moins_y_sur_n`, puis **`test_gradient_softmax_entropie`** (graine 0, `Z` `(4, 3)`, environ $2 \\cdot 10^{-11}$)."
+    },
+    {
+      "id": "c3",
+      "titre": "Charger et découper les chiffres",
+      "duree": 10,
+      "fichier": "S4/src/donnees_chiffres.py",
+      "bonus": false,
+      "etapes": [
+        "**`charger_chiffres()`** : `load_digits()`, puis `X = data / 16.0` et `y = target.astype(int)`. Sans scikit-learn : version B du docstring avec `S4/donnees/chiffres.npz`.",
+        "**`one_hot(y, k=10)`** : `Y = np.zeros((n, k))`, puis `Y[np.arange(n), y] = 1.0`. Une boucle `for` d'abord si l'indexation paraît obscure.",
+        "**`decouper(X, y, graine=0)`** : **une seule** permutation `rng.permutation(n)`, découpée en `int(0.6 n)`, `int(0.2 n)` et le reste.",
+        "**Contrôle chargement** : `X.shape == (1797, 64)`, valeurs dans $[0, 1]$, `np.bincount(y)` = `[178, 182, 177, 183, 181, 182, 181, 179, 174, 180]`. `plt.imshow(X[0].reshape(8, 8), cmap='gray_r')` montre un 0.",
+        "**Contrôle découpage (graine 0)** : tailles 1078, 359, 360 ; `y_train[:10]` = `[6, 6, 6, 2, 5, 6, 6, 2, 2, 1]` ; `y_test[:5]` = `[0, 8, 8, 9, 8]`.",
+        "**Piège** : deux permutations pour `X` et `y` séparent les images de leurs étiquettes."
+      ],
+      "test": "`tests/test_donnees.py` : `test_charger_formes_et_normalisation`, `test_one_hot`, `test_decouper_tailles_et_disjoint` (découper `np.arange(1797)` pour suivre chaque exemple) et `test_decouper_reproductible`."
+    },
+    {
+      "id": "c4",
+      "titre": "MLP multiclasse et sauvegarde",
+      "duree": 8,
+      "fichier": "S4/src/mlp.py",
+      "bonus": false,
+      "etapes": [
+        "**Recopier `MLP` de S3**, puis 3 changements : pas d'activation après la dernière `Lineaire` (le réseau renvoie les logits) ; `predire(X) = np.argmax(self.avant(X), axis=1)`, de forme `(n,)` ; garder `self.tailles`.",
+        "**`sauvegarder(chemin)`** : `np.savez(chemin, tailles=..., W0=..., b0=..., W1=..., b1=...)`, où `i` compte les couches **linéaires**.",
+        "**`charger_mlp(chemin)`** : `MLP(d['tailles'].tolist())`, puis copier chaque `W` et `b` avec `.copy()`.",
+        "**Contrôle** : couches `['Lineaire', 'ReLU', 'Lineaire']`, 9610 paramètres (1210 pour `[64, 16, 10]`) ; graine 0 : `couches[0].W[0, :4]` ≈ `[0.0222, -0.0234, 0.1132, 0.0185]`.",
+        "**Contrôle forward** : coût initial ≈ 2,517, proche de $\\ln 10$ ; précision initiale ≈ 0,073.",
+        "**Piège** : laisser la `Sigmoide` de S3 en sortie."
+      ],
+      "test": "`tests/test_mlp.py` : `test_structure`, `test_formes_et_predire`, `test_gradient_mlp_entier` (celui de S3 avec la nouvelle perte : `MLP([5, 4, 3], graine=1)`, environ $2 \\cdot 10^{-11}$) et `test_sauvegarde_et_chargement` (avec `tmp_path`)."
+    },
+    {
+      "id": "c5",
+      "titre": "Mini-lots et précision",
+      "duree": 5,
+      "fichier": "S4/src/entrainement.py",
+      "bonus": false,
+      "etapes": [
+        "**`mini_lots(n, taille_lot, rng)`** : `perm = rng.permutation(n)`, puis les tranches `perm[debut:debut + taille_lot]` pour `debut` dans `range(0, n, taille_lot)`.",
+        "**`precision(mlp, X, y)`** : `float(np.mean(mlp.predire(X) == y))`, avec `y` en entiers.",
+        "**Contrôle** : `mini_lots(10, 4, np.random.default_rng(0))` → `[[4, 6, 2, 7], [3, 5, 9, 0], [8, 1]]`. Un deuxième appel avec **le même** `rng` → `[[2, 9, 3, 6], [0, 4, 8, 7], [5, 1]]`. Avec 1078 et 32 : 34 lots, le dernier de 22.",
+        "**Piège** : comparer `predire(X)` à `Y` one-hot `(n, 10)` : le broadcasting donne un résultat absurde, sans erreur."
+      ],
+      "test": "`test_mini_lots_partition`, `test_mini_lots_melange` et `test_precision` (un MLP `[3, 4]` dont on fixe `b = [0, 0, 1, 0]` prédit toujours 2 : précision 0,5 sur `y = [2, 2, 0, 1]`)."
+    },
+    {
+      "id": "c6",
+      "titre": "Boucle d'entraînement par mini-lots",
+      "duree": 10,
+      "fichier": "S4/src/entrainement.py",
+      "bonus": false,
+      "etapes": [
+        "**Avant de coder**, le pilote écrit sur papier une époque en 5 lignes ; le copilote vérifie chaque forme.",
+        "**Étape 1** : `Y_train` et `Y_val` en one-hot, **une fois** ; `rng = np.random.default_rng(graine)` ; `perte = SoftmaxEntropieCroisee()`.",
+        "**Étape 2** : pour chaque époque, pour chaque `idx` de `mini_lots(...)` : `avant`, `perte.avant`, `arriere(perte.arriere())`, `maj(eta)`.",
+        "**Étape 3** : à la fin de chaque époque, sur les ensembles **entiers** : `cout_train`, `cout_val`, `precision_train` et `precision_val`.",
+        "**Contrôle (graine 0, $\\eta = 0{,}1$, lots de 32)** : époque 1, coût train ≈ 1,1669 et précision val ≈ 0,8329 ; époque 10, ≈ 0,2039 et ≈ 0,9359 ; époque 30, ≈ 0,0839 et ≈ 0,9638. Environ 0,4 s en tout.",
+        "**Si le coût reste vers 2,30** : étiquettes séparées de leurs images, ou signe de `maj`. **S'il devient `nan`** : softmax sans le maximum retiré, ou $\\eta$ trop grand."
+      ],
+      "test": "`test_entrainement_depasse_95` : 30 époques, `h['precision_val'][-1] > 0.95` (référence 0,9638). Le test n'utilise **pas** le jeu de test."
+    },
+    {
+      "id": "c7",
+      "titre": "Modèle de référence, sauvegarde et courbes",
+      "duree": 8,
+      "fichier": "S4/experiences/s4_chiffres.py",
+      "bonus": false,
+      "etapes": [
+        "**`entrainer_reference()`** : découpage avec la graine 0, `MLP([64, 128, 10], graine=0)`, `entrainer` avec les constantes du script, puis **une** mesure en test, et `mlp.sauvegarder('modeles/mlp_ref.npz')` (créer le dossier avec `os.makedirs(..., exist_ok=True)`).",
+        "**`figure_courbes(historique)`** : à gauche les coûts train et val, à droite les précisions avec une ligne à 0,95. Les hyperparamètres vont dans le titre. Enregistrer `S4/figures/s4_courbes.png`.",
+        "**Contrôle** : 9610 paramètres ; validation ≈ 0,9638 ; **test ≈ 0,9806** (353 sur 360). La validation passe 0,95 à l'époque 12, puis y reste à partir de l'époque 16.",
+        "**Étape finale** : recharger avec `charger_mlp` et retrouver la même précision de test. **Noter cette précision dans le journal** : c'est la référence de la phase d'élagage."
+      ],
+      "test": "`S4/modeles/mlp_ref.npz` existe, et rechargé, il redonne la même précision de test, au moins 0,95. La figure montre l'écart entre l'entraînement et la validation."
+    },
+    {
+      "id": "c8",
+      "titre": "Matrice de confusion",
+      "duree": 6,
+      "fichier": "S4/src/entrainement.py",
+      "bonus": false,
+      "etapes": [
+        "**`matrice_confusion(y_vrai, y_predit, k=10)`** : `M = np.zeros((k, k), dtype=int)`, puis `M[y_vrai[i], y_predit[i]] += 1` dans une boucle.",
+        "**Contrôle** : `matrice_confusion([0, 1, 2, 2], [0, 2, 2, 1], 3)` → `[[1, 0, 0], [0, 0, 1], [0, 1, 1]]`.",
+        "**`figure_confusion`** (dans le script, sur le **test**) : `ax.imshow(M, cmap='Blues')`, le nombre dans chaque case avec `ax.text(j, i, M[i, j])`, les axes « classe prédite » (abscisse) et « vraie classe » (ordonnée). Enregistrer `S4/figures/s4_confusion.png`.",
+        "**Contrôle sur le modèle de référence** : 353 sur la diagonale, 7 erreurs isolées, dont 4 chiffres pris pour un 8."
+      ],
+      "test": "`test_matrice_confusion`, y compris le cas des doublons : `matrice_confusion([1, 1], [0, 0], 2)` → `[[0, 0], [2, 0]]`."
+    },
+    {
+      "id": "c9",
+      "titre": "Les images mal classées",
+      "duree": 5,
+      "fichier": "S4/experiences/s4_chiffres.py",
+      "bonus": true,
+      "etapes": [
+        "**`figure_erreurs`** : `erreurs = np.where(mlp.predire(X_test) != y_test)[0]`, puis un panneau par erreur avec `imshow(X_test[i].reshape(8, 8), cmap='gray_r')` et le titre « vrai, prédit ».",
+        "**Question pour le journal** : un humain aurait-il fait mieux sur ces 7 images ?"
+      ],
+      "test": "`S4/figures/s4_erreurs.png` montre les 7 erreurs du test."
+    },
+    {
+      "id": "c10",
+      "titre": "Combien de neurones cachés faut-il ?",
+      "duree": 15,
+      "fichier": "S4/experiences/s4_bonus.py",
+      "bonus": true,
+      "etapes": [
+        "**Avant de lancer**, écrire une **prédiction chiffrée** dans le journal : à partir de combien de neurones cachés la validation atteint-elle 95 % ?",
+        "**`figure_largeur()`** : largeurs 4, 8, 16, 32, 64, 128, 256 ; graines 0, 1, 2 ; $\\eta = 0{,}1$, 30 époques. On garde la précision de **validation** (environ 10 s en tout).",
+        "**CSV** `S4/experiences/s4_largeur.csv` : `largeur,parametres,graine,precision_val`.",
+        "**Figure** : `ax.errorbar` (moyenne ± écart-type) en fonction du nombre de paramètres, axe x en échelle log."
+      ],
+      "test": "La figure et le CSV existent. Comparer à la prédiction, **puis** seulement à la réponse de référence.",
+      "solution": "Référence (moyenne sur 3 graines) : 4 → 0,751 ; 8 → 0,908 ; 16 → 0,962 ; 32 → 0,961 ; 64 → 0,967 ; 128 → 0,965 ; 256 → 0,966. **Dès 16 neurones cachés (1 210 paramètres), la précision ne bouge plus** : 8 fois moins de paramètres que le modèle de référence. Peut-on retirer les autres après l'entraînement ? C'est la question de l'élagage, et une piste de problématique. Méthode : l'écart entre 32 et 64 est de l'ordre de la dispersion entre graines, on ne peut donc pas les départager."
+    },
+    {
+      "id": "c11",
+      "titre": "Petits lots ou gros lots ?",
+      "duree": 10,
+      "fichier": "S4/experiences/s4_bonus.py",
+      "bonus": true,
+      "etapes": [
+        "**Prédiction d'abord** : quelle taille de lot donne la meilleure précision après 30 époques ? Laquelle est la plus lente ?",
+        "**`figure_taille_lot()`** : tailles 1, 8, 32, 128 et 1078 (tout le jeu), `MLP([64, 128, 10], graine=0)`, $\\eta = 0{,}1$, 30 époques. On mesure la précision de validation et le temps (`time.perf_counter`).",
+        "**Indice** : combien de pas de gradient par époque pour chaque taille ?"
+      ],
+      "test": "La figure à deux panneaux (précision et temps selon la taille du lot) existe.",
+      "solution": "Référence : lot de 1 → 0,983 en ≈ 1,8 s ; 8 → 0,978 ; 32 → 0,964 en ≈ 0,25 s ; 128 → 0,936 ; 1078 → 0,827. À nombre d'époques égal, les petits lots font plus de pas et apprennent plus, mais un lot de 1 est lent (boucle Python de 1078 tours par époque). La descente complète ne fait que 30 pas en tout."
+    }
+  ],
+
+  "plan_b": [
+    "S3 n'est pas fini : on finit d'abord `Lineaire`, `ReLU`, leurs tests de gradient et le `MLP` de S3 (25 min au plus), puis S4 jusqu'à la boucle d'entraînement. Le reste se fait pendant les vacances : S4 est bloquante.",
+    "scikit-learn ne s'installe pas : version B de `charger_chiffres` avec `S4/donnees/chiffres.npz`.",
+    "Le test de gradient de la perte échoue : division par $n$ (0,6 exactement), puis `keepdims`, puis l'ordre « à la main d'abord ».",
+    "Le coût reste vers 2,30 : afficher quelques images avec leurs étiquettes. Si elles ne correspondent pas, la permutation est en cause, sinon le signe de `maj`.",
+    "La précision plafonne sous 95 % : vérifier la division par 16, puis essayer 50 époques en regardant la courbe de validation.",
+    "Minimum vital : de « Recopier S3 » à « Boucle d'entraînement », puis l'entraînement et la sauvegarde du modèle (sans les figures)."
+  ],
+
+  "livrables": [
+    "`S4/src/couches.py`, `donnees_chiffres.py`, `mlp.py` et `entrainement.py`, avec leurs tests écrits et verts",
+    "`test_gradient_softmax_entropie` et `test_gradient_mlp_entier` verts",
+    "`S4/modeles/mlp_ref.npz` (64-128-10), au moins 95 % en test",
+    "La précision de référence en test notée dans `S4/journal.md`",
+    "`S4/figures/s4_courbes.png` et `S4/figures/s4_confusion.png`",
+    "Fiche-équations A5 n°4",
+    "Commit « S4 » poussé sur `main`"
+  ],
+
+  "questions_jury": [
+    {
+      "question": "Pourquoi soustraire le maximum dans le softmax ?",
+      "piste": "$e^z$ déborde vers $z \\approx 710$ en flottants 64 bits. Le softmax est invariant par translation (démonstration en une ligne), donc le résultat ne change pas, et le plus grand exposant vaut 0."
+    },
+    {
+      "question": "Pourquoi fusionner le softmax et l'entropie croisée ?",
+      "piste": "Le gradient se simplifie en $(P - Y)/n$ : pas de jacobienne $k \\times k$ par exemple, pas de division par des probabilités proches de 0. Dérivation par $\\ln p_j = z_j - \\ln \\sum_m e^{z_m}$."
+    },
+    {
+      "question": "Pourquoi trois ensembles de données ? Que vaut votre 98 % ?",
+      "piste": "Le test n'a servi ni à entraîner ni à régler : c'est une estimation honnête. 360 images de test : une image vaut 0,28 point, et 98,1 % correspond à 7 erreurs."
+    },
+    {
+      "question": "Pourquoi des mini-lots ?",
+      "piste": "Un gradient sur 32 exemples coûte 34 fois moins qu'un gradient complet, donc à calcul égal on fait 34 fois plus de pas. Mesure à l'appui (bonus sur la taille des lots)."
+    },
+    {
+      "question": "Votre réseau a 9 610 paramètres : en faut-il autant ?",
+      "piste": "Avec 16 neurones cachés (1 210 paramètres), on obtient la même précision de validation, à la dispersion près. C'est la question de départ de l'élagage."
+    }
+  ],
+
+  "ancrage": {
+    "phrase": "Softmax + entropie croisée, c'est encore P − Y : la formule de S2 tient en 10 classes.",
+    "fiche": "Fiche A5 n°4 : le softmax stable et l'invariance par translation ; l'entropie croisée avec le one-hot ; $(P - Y)/n$ et sa dérivation par le log du softmax ; 34 mini-lots de 32 par époque ; le découpage 60/20/20 (test mesuré une fois) ; le modèle de référence 64-128-10, 9 610 paramètres, environ 98 % en test ; les pièges (`keepdims`, pas d'activation en sortie, une seule permutation)."
+  },
+
+  "etonnement": "pourquoi 16 neurones cachés suffisent alors que le modèle de référence en a 128, ou pourquoi les petits lots apprennent plus vite par époque que la descente complète.",
+
+  "suite": {
+    "id": "S05",
+    "titre": "Embeddings et self-attention",
+    "a_relire": "S5 a lieu le mardi 5 janvier 2027, après les vacances : on commence le Transformer (les phases ont été inversées). La veille, relire la fiche n°4 (le softmax resservira tel quel dans l'attention), la ligne « première action » du journal de S4, et `src/data.py`. Pendant les vacances, noter des idées de problématique : la MCOT est à déposer avant le 4 février."
+  }
+}
