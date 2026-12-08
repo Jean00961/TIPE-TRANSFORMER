@@ -2,6 +2,7 @@ import { motion } from "motion/react";
 import { useState, type MouseEvent } from "react";
 import type { IndexSeances } from "../types";
 import { Icone, type NomIcone } from "./Icone";
+import { Logo } from "./Logo";
 
 export type GroupeCategorie = "preparer" | "coder" | "conclure";
 
@@ -89,19 +90,12 @@ export function Lateral({
       <aside className={`lateral ${ouvert ? "lateral--ouvert" : ""}`} aria-label="Menu">
         <div className="lateral__haut">
           <a className="lateral__marque" href="./">
-            <span className="lateral__logo" aria-hidden="true">
-              <svg viewBox="0 0 32 32" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <circle cx="7" cy="9" r="2.6" />
-                <circle cx="7" cy="23" r="2.6" />
-                <circle cx="16" cy="16" r="2.6" />
-                <circle cx="25" cy="9" r="2.6" />
-                <circle cx="25" cy="23" r="2.6" />
-                <path d="M9.3 10.3 13.7 14.7M9.3 21.7l4.4-4.4M18.3 14.7l4.4-4.4M18.3 17.3l4.4 4.4" />
-              </svg>
-            </span>
+            <Logo />
             <span className="lateral__nom">
-              TIPE Transformer
-              <span className="lateral__sous-marque">Fiches de séance</span>
+              <span className="lateral__titre-marque">
+                TIPE <span className="lateral__degrade">Transformer</span>
+              </span>
+              <span className="lateral__sous-marque">Fiches de séance · MP</span>
             </span>
           </a>
           <button type="button" className="bouton-icone lateral__fermer" onClick={onFermer} aria-label="Fermer le menu">

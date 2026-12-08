@@ -35,7 +35,7 @@ export default function Neurone() {
     repere.current = r;
     peindreChamp(ctx, r, (x, y) => {
       const z = w[0] * x + w[1] * y + b;
-      return couleurProba(p, lisse === "echelon" ? echelon(z) : sigmoide(4 * z), lisse === "echelon" ? 0.35 : 0.5);
+      return couleurProba(p, lisse === "echelon" ? echelon(z) : sigmoide(4 * z), lisse === "echelon" ? 0.55 : 0.85);
     });
     dessinerAxes(ctx, r, p, { libelleX: "x₁", libelleY: "x₂", quadrillage: false });
     tracerDroite(ctx, r, w[0], w[1], b, p.texte, 2.5);

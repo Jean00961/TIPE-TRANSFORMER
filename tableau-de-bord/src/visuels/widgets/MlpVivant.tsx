@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from "react";
 import { Choix, Commandes, Curseur, Mesure, Mesures, Note, nombre } from "../commandes";
-import { alpha, couleurProba, usePalette } from "../couleurs";
+import { alpha, couleurProbaNiveaux, usePalette } from "../couleurs";
 import { coutMlp, creerMlp, jeu2D, pasMlp, precision, predire, type Activation, type Mlp, type NomJeu2D } from "../modeles";
-import { creerRepere, dessinerPoints, peindreChamp } from "../plan2d";
+import { creerRepere, dessinerPoints, peindreChamp, tracerNiveau } from "../plan2d";
 import { useBoucle, useToile, useVisible } from "../toile";
 
 type Architecture = "4" | "8" | "8-8" | "16-16";
@@ -53,8 +53,10 @@ export default function MlpVivant() {
 
   const plan = useToile((ctx, l, h) => {
     const r = creerRepere(l, h, { xmin: -1.25, xmax: 1.25, ymin: -1.25, ymax: 1.25 }, [6, 6, 6, 6], true);
-    peindreChamp(ctx, r, (x, y) => couleurProba(p, predire(m, [x, y]), 0.6), 6);
-    dessinerPoints(ctx, r, p, jeu.x, jeu.y, { rayon: 3.8 });
+    peindreChamp(ctx, r, (x, y) => couleurProbaNiveaux(p, predire(m, [x, y])), 4);
+    // La frontière de décision p = 0,5, en trait fin.
+    tracerNiveau(ctx, r, (x, y) => predire(m, [x, y]), 0.5, alpha(p.texte, 0.85), 2, 70);
+    dessinerPoints(ctx, r, p, jeu.x, jeu.y, { rayon: 4.2 });
   });
 
   const cote = useToile((ctx, l, h) => {
@@ -174,7 +176,7 @@ export default function MlpVivant() {
         <Mesure libelle="Coût" valeur={nombre(cout, 4)} ton="accent" />
         <Mesure libelle="Précision" valeur={`${Math.round(acc * 100)} %`} ton={acc >= 0.95 ? "ok" : undefined} />
       </Mesures>
-      <Note texte="Orange : poids positif, bleu : négatif ; l'épaisseur suit $|w|$. La rétropropagation de cette animation est écrite en JavaScript pour le site : ce n'est pas votre code NumPy. Essayez la spirale avec 2-4-1 puis 2-16-16-1, ou ReLU avec un grand $\eta$." />
+      <Note texte="Fond : la probabilité prédite $p$ (classe orange) par tranches de 0,1, et le trait marque la frontière $p = 0{,}5$. Graphe : orange pour un poids positif, bleu pour un négatif ; l'épaisseur suit $|w|$. La rétropropagation de cette animation est écrite en JavaScript pour le site : ce n'est pas votre code NumPy. Essayez la spirale avec 2-4-1 puis 2-16-16-1, ou ReLU avec un grand $\eta$." />
     </div>
   );
 }

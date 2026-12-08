@@ -16,6 +16,10 @@ export interface Palette {
   /** Classe 0 (bleu) et classe 1 (orange), comme dans les figures matplotlib du dépôt. */
   classe0: string;
   classe1: string;
+  /** Palette divergente du plan des probabilités : p = 0, p = 0,5, p = 1. */
+  champ0: string;
+  champNeutre: string;
+  champ1: string;
   sombre: boolean;
 }
 
@@ -33,6 +37,9 @@ const DEFAUT: Palette = {
   danger: "#c0262d",
   classe0: "#2856a3",
   classe1: "#d9692c",
+  champ0: "#8fb3e6",
+  champNeutre: "#fbfaf7",
+  champ1: "#f4ae7e",
   sombre: false,
 };
 
@@ -54,6 +61,9 @@ function lirePalette(): Palette {
     danger: v("--danger", DEFAUT.danger),
     classe0: v("--classe-0", DEFAUT.classe0),
     classe1: v("--classe-1", DEFAUT.classe1),
+    champ0: v("--champ-0", DEFAUT.champ0),
+    champNeutre: v("--champ-neutre", DEFAUT.champNeutre),
+    champ1: v("--champ-1", DEFAUT.champ1),
     sombre: v("color-scheme", "light") === "dark",
   };
 }
@@ -97,11 +107,19 @@ export function melanger(a: string, b: string, t: number): [number, number, numb
   return [ca[0] + (cb[0] - ca[0]) * u, ca[1] + (cb[1] - ca[1]) * u, ca[2] + (cb[2] - ca[2]) * u];
 }
 
-/** Couleur d'une probabilité p(classe 1) : bleu pâle → neutre → orange pâle. */
-export function couleurProba(p: Palette, q: number, intensite = 0.55): [number, number, number] {
-  return q < 0.5
-    ? melanger(p.surface, p.classe0, (0.5 - q) * 2 * intensite)
-    : melanger(p.surface, p.classe1, (q - 0.5) * 2 * intensite);
+/**
+ * Couleur d'une probabilité p(classe 1) : palette divergente propre au thème
+ * (bleu → neutre → orange). `intensite` = 1 atteint les couleurs pleines en p = 0 et p = 1.
+ */
+export function couleurProba(p: Palette, q: number, intensite = 1): [number, number, number] {
+  const t = Math.min(1, Math.max(0, Math.abs(q - 0.5) * 2 * intensite));
+  return melanger(p.champNeutre, q < 0.5 ? p.champ0 : p.champ1, t);
+}
+
+/** Comme couleurProba, mais par tranches de 0,1 (courbes de niveau, comme contourf de matplotlib). */
+export function couleurProbaNiveaux(p: Palette, q: number): [number, number, number] {
+  const tranche = Math.min(9, Math.max(0, Math.floor(q * 10)));
+  return couleurProba(p, (tranche + 0.5) / 10, 1);
 }
 
 /** Dégradé pour les surfaces 3D : creux en accent froid, sommets en chaud. */

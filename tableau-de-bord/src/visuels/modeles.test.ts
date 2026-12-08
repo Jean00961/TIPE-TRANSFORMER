@@ -26,7 +26,7 @@ import {
   trajectoire,
   type Droite,
 } from "./modeles";
-import { pasGraduation } from "./plan2d";
+import { creerRepere, depuisPx, pasGraduation, tracerNiveau } from "./plan2d";
 
 describe("hasard", () => {
   it("est reproductible et reste dans [0, 1[", () => {
@@ -248,5 +248,30 @@ describe("catalogue", () => {
   it("a des noms uniques", () => {
     const noms = catalogue.map((v) => v.nom);
     expect(new Set(noms).size).toBe(noms.length);
+  });
+});
+
+describe("ligne de niveau", () => {
+  it("trace le cercle x² + y² = 1 là où il faut", () => {
+    const segments: [number, number][] = [];
+    const ctx = {
+      save() {},
+      restore() {},
+      beginPath() {},
+      stroke() {},
+      moveTo(x: number, y: number) {
+        segments.push([x, y]);
+      },
+      lineTo(x: number, y: number) {
+        segments.push([x, y]);
+      },
+    } as unknown as CanvasRenderingContext2D;
+    const r = creerRepere(200, 200, { xmin: -2, xmax: 2, ymin: -2, ymax: 2 }, [0, 0, 0, 0]);
+    tracerNiveau(ctx, r, (x, y) => x * x + y * y, 1, "#000", 1, 60);
+    expect(segments.length).toBeGreaterThan(100);
+    for (const [px, py] of segments) {
+      const [x, y] = depuisPx(r, px, py);
+      expect(Math.abs(Math.hypot(x, y) - 1)).toBeLessThan(0.02);
+    }
   });
 });

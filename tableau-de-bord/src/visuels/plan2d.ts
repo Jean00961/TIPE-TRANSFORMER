@@ -287,7 +287,8 @@ export function dessinerPoints(
     const [X, Y] = versPx(r, pt[0], pt[1]);
     const couleur = y[i] === 1 ? p.classe1 : p.classe0;
     if (options.surligne === i) disque(ctx, X, Y, rayon + 7, alpha(p.accent, 0.25));
-    disque(ctx, X, Y, rayon, couleur, p.surface, 2);
+    // Contour clair : le point se détache sur toutes les couleurs du plan, en clair comme en sombre.
+    disque(ctx, X, Y, rayon, couleur, p.sombre ? "rgba(255, 255, 255, 0.92)" : p.surface, Math.max(1.3, rayon * 0.28));
     if (options.erreurs?.[i]) {
       ctx.save();
       ctx.strokeStyle = p.danger;
@@ -298,4 +299,52 @@ export function dessinerPoints(
       ctx.restore();
     }
   });
+}
+
+/**
+ * Ligne de niveau f(x, y) = niveau (algorithme des carrés marchants sur une grille n × n),
+ * tracée en segments fins sur la zone utile du repère.
+ */
+export function tracerNiveau(ctx: CanvasRenderingContext2D, r: Repere, f: (x: number, y: number) => number, niveau: number, couleur: string, epaisseur = 2, n = 90) {
+  const xs = Array.from({ length: n + 1 }, (_, i) => r.xmin + ((r.xmax - r.xmin) * i) / n);
+  const ys = Array.from({ length: n + 1 }, (_, j) => r.ymin + ((r.ymax - r.ymin) * j) / n);
+  const v = ys.map((y) => xs.map((x) => f(x, y) - niveau));
+  const val = (i: number, j: number) => v[j]?.[i] ?? 0;
+  // Point de passage sur l'arête entre deux sommets, par interpolation linéaire.
+  const coupe = (x1: number, y1: number, a: number, x2: number, y2: number, b: number): [number, number] => {
+    const t = a === b ? 0.5 : a / (a - b);
+    return versPx(r, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t);
+  };
+  ctx.save();
+  ctx.strokeStyle = couleur;
+  ctx.lineWidth = epaisseur;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const x0 = xs[i] ?? 0;
+      const x1 = xs[i + 1] ?? 0;
+      const y0 = ys[j] ?? 0;
+      const y1 = ys[j + 1] ?? 0;
+      const a = val(i, j);
+      const b = val(i + 1, j);
+      const c = val(i + 1, j + 1);
+      const d = val(i, j + 1);
+      const points: [number, number][] = [];
+      if (a < 0 !== b < 0) points.push(coupe(x0, y0, a, x1, y0, b));
+      if (b < 0 !== c < 0) points.push(coupe(x1, y0, b, x1, y1, c));
+      if (c < 0 !== d < 0) points.push(coupe(x1, y1, c, x0, y1, d));
+      if (d < 0 !== a < 0) points.push(coupe(x0, y1, d, x0, y0, a));
+      // 2 points : un segment ; 4 points (cas ambigu du col) : deux segments.
+      for (let k = 0; k + 1 < points.length; k += 2) {
+        const p = points[k];
+        const q = points[k + 1];
+        if (!p || !q) continue;
+        ctx.moveTo(p[0], p[1]);
+        ctx.lineTo(q[0], q[1]);
+      }
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
 }

@@ -102,7 +102,7 @@ export default function Perceptron() {
 
   const { ref } = useToile((ctx, l, h) => {
     const r = creerRepere(l, h, bornes, [12, 12, 26, 34], true);
-    peindreChamp(ctx, r, (x, y) => couleurProba(p, droiteVisible ? echelon(d.w[0] * x + d.w[1] * y + d.b) : 0.5, 0.3));
+    peindreChamp(ctx, r, (x, y) => couleurProba(p, droiteVisible ? echelon(d.w[0] * x + d.w[1] * y + d.b) : 0.5, 0.5));
     dessinerAxes(ctx, r, p, { libelleX: "x₁", libelleY: "x₂", quadrillage: false });
     etat.traces.forEach((t, k) => {
       if (Math.abs(t.w[0]) + Math.abs(t.w[1]) > 1e-9) {
