@@ -86,3 +86,32 @@ export function useSeanceDansAdresse() {
 
   return [demandee, aller] as const;
 }
+
+export type Theme = "clair" | "sombre";
+
+/**
+ * Thème du site : celui du système par défaut, ou celui choisi avec le bouton (retenu dans le navigateur).
+ * Le choix est posé sur <html data-theme="light|dark">, que lisent les styles et les toiles.
+ */
+export function useTheme() {
+  const systeme = (): Theme =>
+    typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches ? "sombre" : "clair";
+  const [choix, setChoix] = useStockageLocal<Theme | null>("tipe-theme", null, (b) => (b === "clair" || b === "sombre" ? b : null));
+  const [duSysteme, setDuSysteme] = useState<Theme>(systeme);
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const surChangement = () => setDuSysteme(media.matches ? "sombre" : "clair");
+    media.addEventListener("change", surChangement);
+    return () => media.removeEventListener("change", surChangement);
+  }, []);
+
+  const theme = choix ?? duSysteme;
+  useEffect(() => {
+    if (choix) document.documentElement.dataset.theme = choix === "sombre" ? "dark" : "light";
+    else delete document.documentElement.dataset.theme;
+  }, [choix]);
+
+  const basculer = () => setChoix(theme === "sombre" ? "clair" : "sombre");
+  return [theme, basculer] as const;
+}

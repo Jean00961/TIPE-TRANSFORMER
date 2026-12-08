@@ -65,6 +65,7 @@
   "theorie": [
     {
       "id": "t1",
+      "visuel": "sigmoide",
       "titre": "La sigmoïde remplace l'échelon",
       "duree": 5,
       "au_tableau": true,
@@ -75,6 +76,7 @@
     },
     {
       "id": "t2",
+      "visuel": "entropie",
       "titre": "Le coût : entropie croisée binaire",
       "duree": 4,
       "au_tableau": false,
@@ -105,6 +107,7 @@
     },
     {
       "id": "t5",
+      "visuel": "descente",
       "titre": "Descente de gradient et rôle du pas η",
       "duree": 2,
       "au_tableau": false,
@@ -115,6 +118,7 @@
     },
     {
       "id": "t6",
+      "visuel": "differences_finies",
       "titre": "Vérifier un gradient : différences finies centrées",
       "duree": 3,
       "au_tableau": false,

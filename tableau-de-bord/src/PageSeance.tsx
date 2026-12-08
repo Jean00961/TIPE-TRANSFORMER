@@ -3,15 +3,19 @@ import { Cloture } from "./composants/Cloture";
 import { ListeTexte, QuestionRevelable } from "./composants/communs";
 import { Deroule } from "./composants/Deroule";
 import { Icone } from "./composants/Icone";
+import { Labo, visuelsDeLaFiche } from "./composants/Labo";
 import { Lateral, type Categorie } from "./composants/Lateral";
 import { PanneauSeance } from "./composants/PanneauSeance";
+import { Parcours } from "./composants/Parcours";
+import { ReseauAnime } from "./composants/ReseauAnime";
 import { Taches } from "./composants/Taches";
 import { Theorie } from "./composants/Theorie";
-import { useCategorieDansAdresse, useHorloge, useStockageLocal } from "./hooks";
+import { useCategorieDansAdresse, useHorloge, useStockageLocal, useTheme } from "./hooks";
 import { dateLongue, formaterMinutes, indiceCreneau, minutesDeCode } from "./progression";
 import { texteBrut } from "./texte/analyse";
 import { Blocs, EnLigne } from "./texte/Texte";
 import type { EtatSeance, Fiche, IndexSeances } from "./types";
+import { figuresDeLaSeance } from "./visuels/figures";
 
 const ETAT_VIDE: EtatSeance = { coches: {}, livrables: {} };
 
@@ -55,6 +59,9 @@ export function PageSeance({
   // Sur ordinateur, le menu replié reste replié d'une visite à l'autre.
   const [menuReplie, setMenuReplie] = useStockageLocal("tipe-menu-replie", false, (b) => b === true);
   const maintenant = useHorloge(5000);
+  const [theme, basculerTheme] = useTheme();
+  const visuels = useMemo(() => visuelsDeLaFiche(fiche), [fiche]);
+  const figures = useMemo(() => figuresDeLaSeance(fiche.numero), [fiche.numero]);
 
   const minutesEcoulees = etat.debut === undefined ? null : (maintenant - etat.debut) / 60000;
   const phase = index.phases.find((p) => p.numero === fiche.phase);
@@ -74,6 +81,12 @@ export function PageSeance({
         badge: String(fiche.rappel_actif.length),
       },
       { id: "theorie", libelle: "Théorie", icone: "theorie", badge: `${dureeTheorie} min` },
+      (visuels.length > 0 || figures.length > 0) && {
+        id: "labo",
+        libelle: "Labo interactif",
+        icone: "labo",
+        badge: String(visuels.length + figures.length),
+      },
       { id: "code", libelle: "Code", icone: "code", badge: `${code.nombreFaites}/${code.nombreTotal}` },
       { id: "livrables", libelle: "Livrables", icone: "livrables", badge: `${livrablesFaits}/${fiche.livrables.length}` },
       fiche.questions_jury.length > 0 && {
@@ -85,7 +98,7 @@ export function PageSeance({
       { id: "cloture", libelle: "Clôture et journal", icone: "cloture" },
     ];
     return liste.filter((c): c is Categorie => c !== false);
-  }, [fiche, dureeTheorie, code.nombreFaites, code.nombreTotal, livrablesFaits]);
+  }, [fiche, dureeTheorie, code.nombreFaites, code.nombreTotal, livrablesFaits, visuels.length, figures.length]);
 
   const ids = useMemo(() => categories.map((c) => c.id), [categories]);
   const [active, allerA] = useCategorieDansAdresse(ids);
@@ -141,24 +154,48 @@ export function PageSeance({
   const contenus: Record<string, () => ReactNode> = {
     accueil: () => (
       <>
-        <div className="entete__meta">
-          <span>{dateLongue(fiche.date)}</span>
-          <span className="puce">
-            Pilote <b>{fiche.pilote}</b>
-          </span>
-          <span className="puce">
-            Copilote <b>{fiche.copilote}</b>
-          </span>
-          {resume?.bloquante && <span className="badge badge--alerte">séance bloquante</span>}
-        </div>
-        <p className="entete__objectif">
-          <EnLigne texte={fiche.objectif} />
-        </p>
-        {phase && (
-          <p className="discret">
-            Phase {phase.numero} : {phase.titre}. Jalon de fin de phase : <EnLigne texte={phase.jalon} />
-          </p>
-        )}
+        <header className={`heros phase-${fiche.phase}`}>
+          <ReseauAnime />
+          <div className="heros__texte">
+            <div className="heros__surtitre">
+              Séance {fiche.numero} / {index.seances.length}
+              {phase && (
+                <>
+                  {" "}
+                  · Phase {phase.numero} : {phase.titre}
+                </>
+              )}
+            </div>
+            <h1 className="heros__titre">
+              <EnLigne texte={fiche.titre} />
+            </h1>
+            <p className="heros__objectif">
+              <EnLigne texte={fiche.objectif} />
+            </p>
+            <div className="entete__meta">
+              <span className="puce puce--date">{dateLongue(fiche.date)}</span>
+              <span className="puce">
+                Pilote <b>{fiche.pilote}</b>
+              </span>
+              <span className="puce">
+                Copilote <b>{fiche.copilote}</b>
+              </span>
+              {resume?.bloquante && <span className="badge badge--alerte">séance bloquante</span>}
+            </div>
+            {phase && (
+              <p className="heros__jalon">
+                Jalon de fin de phase : <EnLigne texte={phase.jalon} />
+              </p>
+            )}
+            {visuels.length > 0 && (
+              <button type="button" className="bouton bouton--lumineux" onClick={() => ouvrirCategorie("labo")}>
+                <Icone nom="labo" /> Ouvrir le labo : {visuels.length} visuel{visuels.length > 1 ? "s" : ""} à manipuler
+              </button>
+            )}
+          </div>
+        </header>
+
+        <Parcours index={index} affichee={fiche.id} onSeance={onChoisir} />
 
         <PanneauSeance
           fiche={fiche}
@@ -218,6 +255,8 @@ export function PageSeance({
         <Theorie notions={fiche.theorie} modeRappel={modeRappel} />
       </>
     ),
+
+    labo: () => <Labo fiche={fiche} figures={figures} />,
 
     code: () => (
       <>
@@ -292,6 +331,8 @@ export function PageSeance({
         ouvert={menuOuvert}
         onFermer={() => setMenuOuvert(false)}
         onReplier={() => setMenuReplie(true)}
+        theme={theme}
+        onTheme={basculerTheme}
       />
 
       <div className="principal">
@@ -307,18 +348,33 @@ export function PageSeance({
           </button>
           <span className="barre-mobile__titre">{categorie?.libelle}</span>
           {chrono && <span className="pastille-chrono">{chrono.temps}</span>}
+          <button
+            type="button"
+            className="bouton-icone"
+            onClick={basculerTheme}
+            aria-label={theme === "sombre" ? "Passer en thème clair" : "Passer en thème sombre"}
+            title={theme === "sombre" ? "Thème clair" : "Thème sombre"}
+          >
+            <Icone nom={theme === "sombre" ? "soleil" : "lune"} />
+          </button>
         </header>
 
         <main className="contenu">
-          <div className="contenu__surtitre">
-            Séance {fiche.numero} / {index.seances.length} · <EnLigne texte={fiche.titre} />
-          </div>
-          <h1 className="contenu__titre">
-            {categorie && <Icone nom={categorie.icone} />}
-            {active === "accueil" ? <EnLigne texte={fiche.titre} /> : categorie?.libelle}
-          </h1>
+          {active !== "accueil" && (
+            <>
+              <div className="contenu__surtitre">
+                Séance {fiche.numero} / {index.seances.length} · <EnLigne texte={fiche.titre} />
+              </div>
+              <h1 className="contenu__titre">
+                {categorie && <Icone nom={categorie.icone} />}
+                {categorie?.libelle}
+              </h1>
+            </>
+          )}
 
-          {contenus[active]?.()}
+          <div key={active} className="apparition">
+            {contenus[active]?.()}
+          </div>
 
           <nav className="pagination" aria-label="Catégorie précédente ou suivante">
             {precedente ? (

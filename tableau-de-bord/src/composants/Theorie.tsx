@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Blocs, EnLigne, Formule } from "../texte/Texte";
 import type { Notion } from "../types";
+import { Visuel } from "../visuels/registre";
 
 function CarteNotion({ notion, numero, modeRappel }: { notion: Notion; numero: number; modeRappel: boolean }) {
   const [revelee, setRevelee] = useState(false);
@@ -46,6 +47,11 @@ function CarteNotion({ notion, numero, modeRappel }: { notion: Notion; numero: n
               <div>
                 <EnLigne texte={notion.piege} />
               </div>
+            </div>
+          )}
+          {notion.visuel && (
+            <div className="notion__visuel">
+              <Visuel nom={notion.visuel} />
             </div>
           )}
         </>

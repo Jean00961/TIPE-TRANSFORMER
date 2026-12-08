@@ -48,6 +48,7 @@
   "theorie": [
     {
       "id": "t1",
+      "visuel": "neurone",
       "titre": "Le neurone formel",
       "duree": 6,
       "au_tableau": false,
@@ -58,6 +59,7 @@
     },
     {
       "id": "t2",
+      "visuel": "perceptron",
       "titre": "La règle d'apprentissage du perceptron",
       "duree": 6,
       "au_tableau": false,
@@ -78,6 +80,7 @@
     },
     {
       "id": "t4",
+      "visuel": "xor_3d",
       "titre": "XOR n'est pas linéairement séparable",
       "duree": 5,
       "au_tableau": true,

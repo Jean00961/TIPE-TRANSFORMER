@@ -64,6 +64,7 @@
   "theorie": [
     {
       "id": "t1",
+      "visuel": "softmax",
       "titre": "Le softmax et sa stabilité",
       "duree": 5,
       "au_tableau": true,

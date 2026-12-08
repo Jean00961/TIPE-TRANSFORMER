@@ -53,6 +53,8 @@ export interface Notion {
   formule?: string;
   dimensions?: string;
   piege?: string;
+  /** Nom d'un visuel interactif de src/visuels/catalogue.json, affiché sous la notion. */
+  visuel?: string;
 }
 
 export interface Tache {

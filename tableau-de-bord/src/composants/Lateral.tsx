@@ -1,4 +1,5 @@
 import type { MouseEvent } from "react";
+import type { Theme } from "../hooks";
 import type { IndexSeances } from "../types";
 import { Icone, type NomIcone } from "./Icone";
 
@@ -23,6 +24,8 @@ export function Lateral({
   ouvert,
   onFermer,
   onReplier,
+  theme,
+  onTheme,
 }: {
   categories: Categorie[];
   active: string;
@@ -36,6 +39,8 @@ export function Lateral({
   onFermer: () => void;
   /** Sur ordinateur : masque le menu pour laisser toute la largeur au contenu. */
   onReplier: () => void;
+  theme: Theme;
+  onTheme: () => void;
 }) {
   const choisirCategorie = (e: MouseEvent, id: string) => {
     e.preventDefault();
@@ -53,7 +58,14 @@ export function Lateral({
         <div className="lateral__haut">
           <a className="lateral__marque" href="./">
             <span className="lateral__logo" aria-hidden="true">
-              T
+              <svg viewBox="0 0 32 32" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <circle cx="7" cy="9" r="2.6" />
+                <circle cx="7" cy="23" r="2.6" />
+                <circle cx="16" cy="16" r="2.6" />
+                <circle cx="25" cy="9" r="2.6" />
+                <circle cx="25" cy="23" r="2.6" />
+                <path d="M9.3 10.3 13.7 14.7M9.3 21.7l4.4-4.4M18.3 14.7l4.4-4.4M18.3 17.3l4.4 4.4" />
+              </svg>
             </span>
             <span>
               TIPE Transformer
@@ -61,6 +73,15 @@ export function Lateral({
             </span>
           </a>
           <div className="lateral__boutons">
+            <button
+              type="button"
+              className="bouton-icone"
+              onClick={onTheme}
+              aria-label={theme === "sombre" ? "Passer en thème clair" : "Passer en thème sombre"}
+              title={theme === "sombre" ? "Thème clair" : "Thème sombre"}
+            >
+              <Icone nom={theme === "sombre" ? "soleil" : "lune"} />
+            </button>
             <button
               type="button"
               className="bouton-icone lateral__replier"

@@ -11,6 +11,8 @@ import re
 import sys
 
 DOSSIER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "seances")
+# Visuels interactifs disponibles pour le champ facultatif « visuel » d'une notion.
+CATALOGUE_VISUELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "src", "visuels", "catalogue.json")
 
 CHAMPS_FICHE = {
     "id": str, "numero": int, "titre": str, "date": str, "phase": int,
@@ -50,7 +52,14 @@ def parcourir_textes(objet, chemin=""):
                 yield x
 
 
-def verifier_fiche(fiche, attendu, problemes):
+def noms_visuels(problemes):
+    catalogue = charger(CATALOGUE_VISUELS, problemes)
+    if not isinstance(catalogue, list):
+        return set()
+    return set(v.get("nom") for v in catalogue if isinstance(v, dict))
+
+
+def verifier_fiche(fiche, attendu, problemes, visuels):
     nom = attendu["id"] + ".json"
     p = lambda msg: problemes.append(nom + " : " + msg)
 
@@ -104,6 +113,8 @@ def verifier_fiche(fiche, attendu, problemes):
         if n.get("id") in ids:
             p("theorie : id « {} » en double".format(n.get("id")))
         ids.add(n.get("id"))
+        if "visuel" in n and n["visuel"] not in visuels:
+            p("theorie[{}] : visuel « {} » inconnu (voir src/visuels/catalogue.json)".format(i, n["visuel"]))
 
     for i, q in enumerate(fiche.get("rappel_actif") or []):
         if "question" not in q or "reponse" not in q:
@@ -130,6 +141,7 @@ def main():
         print("\n".join(problemes))
         return 1
 
+    visuels = noms_visuels(problemes)
     seances = index.get("seances", [])
     ids = [s.get("id") for s in seances]
     if len(set(ids)) != len(ids):
@@ -153,7 +165,7 @@ def main():
         if existe:
             fiche = charger(chemin, problemes)
             if fiche is not None:
-                verifier_fiche(fiche, s, problemes)
+                verifier_fiche(fiche, s, problemes, visuels)
 
     if problemes:
         print("Fiches invalides :")

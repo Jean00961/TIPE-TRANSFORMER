@@ -97,7 +97,7 @@ TIPE-TRANSFORMER/
 
 ## Séances et fiches de séance
 
-Chaque séance (le mardi, 2 h) a sa fiche sur **https://tipe-transformer.vercel.app**. Le site s'ouvre sur la prochaine séance. Le menu de gauche (bouton ☰ sur téléphone) donne les catégories de la fiche (vue d'ensemble, déroulé, rappel actif, théorie, code, livrables, questions de jury, clôture), affichées une à la fois, puis la liste des 14 séances.
+Chaque séance (le mardi, 2 h) a sa fiche sur **https://tipe-transformer.vercel.app**. Le site s'ouvre sur la prochaine séance. Le menu de gauche (bouton ☰ sur téléphone) donne les catégories de la fiche (vue d'ensemble, déroulé, rappel actif, théorie, labo interactif, code, livrables, questions de jury, clôture), affichées une à la fois, puis la liste des 14 séances.
 
 **Pendant la séance :**
 

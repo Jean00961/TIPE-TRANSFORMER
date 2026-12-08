@@ -4,11 +4,20 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Fiches de séance TIPE</title>
+    <meta name="theme-color" content="#4f46e5" />
+    <script>
+      // Thème choisi avec le bouton du site, posé avant l'affichage pour éviter un éclair de l'autre thème.
+      try {
+        var t = JSON.parse(localStorage.getItem("tipe-theme"));
+        if (t === "sombre") document.documentElement.dataset.theme = "dark";
+        if (t === "clair") document.documentElement.dataset.theme = "light";
+      } catch (e) {}
+    </script>
     <meta name="description" content="Fiches des séances du TIPE : déroulé, tâches restantes et notions théoriques." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
   </head>

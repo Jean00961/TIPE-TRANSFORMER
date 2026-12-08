@@ -65,6 +65,7 @@
   "theorie": [
     {
       "id": "t1",
+      "visuel": "xor_3d",
       "titre": "Pourquoi une couche cachée suffit pour XOR",
       "duree": 4,
       "au_tableau": true,
@@ -115,6 +116,7 @@
     },
     {
       "id": "t6",
+      "visuel": "mlp",
       "titre": "Le graphe de calcul du 2-4-1",
       "duree": 3,
       "au_tableau": true,
@@ -125,6 +127,7 @@
     },
     {
       "id": "t7",
+      "visuel": "init_he",
       "titre": "L'initialisation : symétrie et init de He",
       "duree": 2,
       "au_tableau": false,

@@ -1,0 +1,62 @@
+[
+  {
+    "nom": "neurone",
+    "titre": "Un neurone, une droite",
+    "description": "Régler $w_1$, $w_2$ et $b$ (ou tirer la flèche $w$) et voir la droite $w \\cdot x + b = 0$ séparer les points de ET, OU ou XOR."
+  },
+  {
+    "nom": "perceptron",
+    "titre": "Le perceptron apprend",
+    "description": "La règle du perceptron pas à pas sur ET, OU, XOR ou un nuage séparable, avec le compteur de corrections et la borne de Novikoff $(R/\\gamma)^2$."
+  },
+  {
+    "nom": "xor_3d",
+    "titre": "XOR vu en 3D",
+    "description": "La sortie $s = \\text{ReLU}(x_1 + x_2) - 2\\,\\text{ReLU}(x_1 + x_2 - 1)$ en relief : le plan $s = 0{,}5$ sépare enfin les quatre points de XOR. Surface à faire tourner."
+  },
+  {
+    "nom": "sigmoide",
+    "titre": "De l'échelon à la sigmoïde",
+    "description": "$\\sigma(kz)$ et sa dérivée, avec la tangente au point choisi ; quand la raideur $k$ grandit, on retrouve l'échelon."
+  },
+  {
+    "nom": "entropie",
+    "titre": "Le coût d'une prédiction",
+    "description": "Les deux branches $-\\ln p$ et $-\\ln(1 - p)$ de l'entropie croisée, la perte et le gradient $p - y$ au point choisi."
+  },
+  {
+    "nom": "descente",
+    "titre": "Descente de gradient en 3D",
+    "description": "Une surface de coût à faire tourner (entropie croisée de S2, vallée étroite, deux creux) et la trajectoire de $w \\leftarrow w - \\eta \\nabla L$ selon le pas $\\eta$."
+  },
+  {
+    "nom": "differences_finies",
+    "titre": "Différences finies : le bon $\\varepsilon$",
+    "description": "Sécante centrée contre tangente, et l'erreur réelle (en flottants 64 bits) selon $\\varepsilon$ : pente 2 pour la formule centrée, 1 pour la formule décentrée, puis les erreurs d'arrondi."
+  },
+  {
+    "nom": "mlp",
+    "titre": "Un réseau qui apprend en direct",
+    "description": "Un petit MLP entraîné dans le navigateur sur XOR, cercles, lunes ou spirale : la frontière se déforme, le coût descend, les poids s'affichent sur le graphe."
+  },
+  {
+    "nom": "init_he",
+    "titre": "Initialisation et profondeur",
+    "description": "L'écart-type des activations couche après couche dans un réseau ReLU profond : poids trop petits, trop grands, ou initialisation de He."
+  },
+  {
+    "nom": "softmax",
+    "titre": "Softmax et température",
+    "description": "Des scores transformés en probabilités par $\\text{softmax}(z / T)$ : régler les scores et la température $T$."
+  },
+  {
+    "nom": "attention",
+    "titre": "La matrice d'attention",
+    "description": "Les poids $\\text{softmax}(QK^\\top / \\sqrt{d_k})$ pour une phrase qu'on écrit soi-même, avec ou sans masque causal. Poids tirés au hasard : on observe la mécanique, pas le sens."
+  },
+  {
+    "nom": "elagage",
+    "titre": "Élaguer une matrice de poids",
+    "description": "Mettre à zéro les poids de plus petite valeur absolue (ou au hasard) et voir ce qui reste de la matrice et de sa norme."
+  }
+]
