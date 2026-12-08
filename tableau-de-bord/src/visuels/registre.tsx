@@ -53,7 +53,7 @@ export function Visuel({ nom, compact = false }: { nom: string; compact?: boolea
   if (!entree || !Composant) return null;
 
   return (
-    <figure className={`visuel ${compact ? "visuel--compact" : ""}`} ref={cadre}>
+    <figure className={`visuel ${compact ? "visuel--compact" : ""}`} ref={cadre} id={`visuel-${nom}`}>
       <figcaption className="visuel__tete">
         <span className="visuel__pastille" aria-hidden="true">
           ◆

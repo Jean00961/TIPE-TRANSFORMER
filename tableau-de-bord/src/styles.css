@@ -171,8 +171,13 @@ pre code { background: none; border: 0; padding: 0; font-size: 1em; overflow-wra
 .carte > :first-child, .carte p:first-child { margin-top: 0; }
 .carte > :last-child { margin-bottom: 0; }
 
-/* Apparition douce à chaque changement de catégorie. */
-.apparition { animation: apparaitre 0.35s ease both; }
+/* Cascade : les cartes d'une catégorie arrivent l'une après l'autre. */
+.apparition .pile > * { animation: apparaitre 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.apparition .pile > :nth-child(2) { animation-delay: 0.05s; }
+.apparition .pile > :nth-child(3) { animation-delay: 0.1s; }
+.apparition .pile > :nth-child(4) { animation-delay: 0.15s; }
+.apparition .pile > :nth-child(5) { animation-delay: 0.2s; }
+.apparition .pile > :nth-child(n + 6) { animation-delay: 0.25s; }
 
 @keyframes apparaitre {
   from { opacity: 0; transform: translateY(8px); }
@@ -203,7 +208,8 @@ pre code { background: none; border: 0; padding: 0; font-size: 1em; overflow-wra
   scrollbar-width: thin;
 }
 
-.lateral__haut { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
+.lateral__haut { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 0; }
+.lateral__nom { white-space: nowrap; font-size: 16.5px; }
 .lateral__marque { display: flex; align-items: center; gap: 10px; color: var(--texte); text-decoration: none; font-family: var(--police-titre); font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; }
 .lateral__sous-marque { display: block; font-family: "Inter", sans-serif; font-size: 12px; font-weight: 500; color: var(--texte-doux); letter-spacing: 0; }
 
@@ -220,22 +226,7 @@ pre code { background: none; border: 0; padding: 0; font-size: 1em; overflow-wra
 }
 
 .lateral .lateral__fermer { display: none; }
-.lateral__boutons { display: flex; gap: 6px; }
 .lateral .lateral__replier { display: none; }
-
-.lateral__chrono {
-  background: var(--surface-2);
-  border: 1px solid var(--bordure);
-  border-radius: 12px;
-  padding: 10px 12px;
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  min-height: 54px;
-}
-
-.lateral__temps { font-family: var(--police-titre); font-size: 24px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
-.lateral__creneau { font-size: 13px; color: var(--texte-doux); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .lateral__groupe {
   font-size: 11px;
@@ -393,36 +384,37 @@ pre code { background: none; border: 0; padding: 0; font-size: 1em; overflow-wra
   font-variant-numeric: tabular-nums;
 }
 
-/* Barre du haut : sur téléphone, ou sur ordinateur quand le menu est replié. */
-.barre-mobile {
+/* Barre du haut, toujours visible : où on est, recherche, chrono, thème. */
+.barre-haut {
   position: sticky;
   top: 0;
   z-index: 10;
-  display: none;
+  display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 16px;
-  background: color-mix(in srgb, var(--fond) 82%, transparent);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--bordure);
+  padding: 10px 24px;
+  background: color-mix(in srgb, var(--fond) 78%, transparent);
+  backdrop-filter: blur(14px) saturate(1.4);
+  border-bottom: 1px solid color-mix(in srgb, var(--bordure) 70%, transparent);
 }
 
-.barre-mobile__titre { flex: 1; min-width: 0; font-family: var(--police-titre); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barre-haut__menu { display: none; }
 .voile { display: none; }
 
 /* Ordinateur : le menu peut être replié pour laisser toute la largeur au contenu. */
 @media (min-width: 901px) {
-  .lateral .lateral__replier { display: grid; }
+  .lateral .lateral__replier { display: inline-flex; }
   .appli--reduit { grid-template-columns: minmax(0, 1fr); }
   .appli--reduit .lateral { display: none; }
-  .appli--reduit .barre-mobile { display: flex; }
+  .appli--reduit .barre-haut__menu { display: grid; }
 }
 
 /* Téléphone et petite tablette : le menu devient un tiroir. */
 @media (max-width: 900px) {
   .appli { display: block; }
 
-  .barre-mobile { display: flex; }
+  .barre-haut { padding: 10px 14px; }
+  .barre-haut__menu { display: grid; }
 
   .lateral {
     position: fixed;
@@ -1206,3 +1198,321 @@ li.creneau + li.creneau { margin-top: 0; }
 
 .visionneuse img { max-width: min(1200px, 100%); max-height: 82vh; border-radius: 12px; background: #fff; box-shadow: 0 30px 60px rgb(0 0 0 / 50%); }
 .visionneuse__fermer { position: absolute; top: 16px; right: 16px; }
+
+/* ==========================================================================
+   Fond animé, barre de gauche réorganisée, barre du haut, recherche rapide
+   ========================================================================== */
+
+/* ---------- Fond : réseau 3D (three.js) + aurores en CSS ---------- */
+
+.fond { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+
+.fond::before,
+.fond::after {
+  content: "";
+  position: absolute;
+  width: 60vmax;
+  height: 60vmax;
+  border-radius: 50%;
+  filter: blur(80px);
+  opacity: 0.35;
+  animation: aurore 26s ease-in-out infinite alternate;
+}
+
+.fond::before { top: -25vmax; right: -15vmax; background: radial-gradient(circle, color-mix(in srgb, var(--accent) 55%, transparent), transparent 65%); }
+.fond::after { bottom: -30vmax; left: -20vmax; background: radial-gradient(circle, color-mix(in srgb, var(--accent-2) 45%, transparent), transparent 65%); animation-delay: -13s; }
+
+@keyframes aurore {
+  from { transform: translate(0, 0) scale(1); }
+  to { transform: translate(-8vmax, 6vmax) scale(1.15); }
+}
+
+.fond-anime { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* Voile : calme le centre de l'écran, là où on lit. */
+.fond__voile {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 70% 80% at 58% 45%, color-mix(in srgb, var(--fond) 55%, transparent), transparent 75%);
+}
+
+/* Cartes un peu moins opaques : le réseau transparaît à peine (pas de flou, trop coûteux sur un fond animé). */
+.carte, .visuel, .parcours, .pagination__lien { background-color: color-mix(in srgb, var(--surface) 94%, transparent); }
+
+/* ---------- Halo lumineux qui suit la souris ---------- */
+
+.carte, .visuel, .parcours, .pagination__lien, .galerie__figure {
+  background-image: radial-gradient(460px circle at var(--mx, -999px) var(--my, -999px), color-mix(in srgb, var(--accent) 9%, transparent), transparent 45%);
+}
+
+/* ---------- Barre de gauche ---------- */
+
+.lateral { gap: 14px; padding-bottom: 14px; }
+
+.recherche-rapide {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--bordure);
+  border-radius: 11px;
+  background: var(--surface-2);
+  color: var(--texte-doux);
+  font-size: 14px;
+  text-align: left;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.recherche-rapide:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--bordure)); color: var(--texte); }
+.recherche-rapide span { flex: 1; }
+
+kbd {
+  font: 600 11px/1 "JetBrains Mono", ui-monospace, monospace;
+  padding: 3px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--bordure);
+  border-bottom-width: 2px;
+  background: var(--surface);
+  color: var(--texte-doux);
+  white-space: nowrap;
+}
+
+.carte-seance {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--bordure));
+  background:
+    radial-gradient(240px 120px at 100% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
+    var(--surface);
+  display: grid;
+  gap: 10px;
+}
+
+.carte-seance__haut { display: flex; align-items: center; gap: 12px; }
+.carte-seance__texte { display: grid; min-width: 0; line-height: 1.3; }
+.carte-seance__num { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.carte-seance__titre { font-family: var(--police-titre); font-weight: 600; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.carte-seance__date { font-size: 12px; color: var(--texte-doux); }
+.carte-seance__progression { font-size: 12.5px; color: var(--texte-doux); }
+
+.carte-seance__chrono { display: flex; align-items: baseline; gap: 10px; padding: 6px 10px; border-radius: 10px; background: var(--accent-doux); }
+.carte-seance__temps { font-family: var(--police-titre); font-size: 22px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.carte-seance__creneau { font-size: 12.5px; color: var(--texte-doux); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.carte-seance .bouton .icone { width: 14px; height: 14px; }
+
+.anneau { flex: none; }
+.anneau__fond { fill: none; stroke: var(--surface-2); stroke-width: 4; }
+.anneau__valeur { fill: none; stroke: var(--ok); stroke-width: 4; stroke-linecap: round; transition: stroke-dashoffset 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+.anneau__texte { font: 700 9.5px "Inter", sans-serif; fill: var(--texte); }
+
+.lateral__nav { display: grid; gap: 12px; }
+.lateral__groupe { cursor: default; }
+
+.lien-cat { position: relative; isolation: isolate; }
+.lien-cat:hover { transform: none; }
+.lien-cat--actif, .lien-cat--actif:hover { background: none; box-shadow: none; }
+
+.lien-cat__repere {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 10px;
+  background: linear-gradient(90deg, var(--accent-doux), color-mix(in srgb, var(--accent-doux) 35%, transparent));
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.lien-cat__badge--ok { background: var(--ok-doux); color: var(--ok); }
+.lien-cat--actif .lien-cat__badge--ok { background: var(--ok-doux); color: var(--ok); }
+
+.lateral__seances { display: grid; gap: 4px; }
+
+.legende {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 0 10px 6px;
+  font-size: 11.5px;
+  color: var(--texte-doux);
+}
+
+.legende > span { display: inline-flex; align-items: center; gap: 5px; }
+.legende .statut { width: 8px; height: 8px; }
+
+.lateral__phase { margin-top: 2px; }
+
+button.lateral__phase-titre {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 6px 10px 6px 9px;
+  border: 0;
+  border-left: 3px solid var(--couleur-phase);
+  border-radius: 0 8px 8px 0;
+  background: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--texte);
+  text-align: left;
+}
+
+button.lateral__phase-titre:hover { background: var(--surface-2); }
+.lateral__phase-nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lateral__phase-compte { font-size: 11.5px; color: var(--texte-doux); font-variant-numeric: tabular-nums; }
+.lateral__chevron { color: var(--texte-doux); transition: transform 0.2s; font-size: 16px; line-height: 1; }
+.lateral__phase--ouverte .lateral__chevron { transform: rotate(90deg); }
+.lateral__phase .lateral__liste { overflow: hidden; padding-top: 2px; }
+
+.lateral__pied {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--bordure);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--texte-doux);
+}
+
+.bouton--discret { border-color: transparent; background: none; color: var(--texte-doux); padding: 5px 8px; font-size: 13px; }
+.bouton--discret:hover:not(:disabled) { color: var(--texte); }
+.bouton--discret .icone { width: 16px; height: 16px; }
+.lateral__raccourcis kbd { padding: 2px 5px; }
+
+@media (max-width: 900px) {
+  .lateral__raccourcis { display: none; }
+}
+
+/* ---------- Barre du haut ---------- */
+
+.fil-ariane { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.fil-ariane__seance { font-weight: 700; color: var(--accent); background: var(--accent-doux); border-radius: 7px; padding: 1px 8px; font-size: 12.5px; }
+.fil-ariane__sep { color: var(--texte-doux); }
+.fil-ariane__cat { font-family: var(--police-titre); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fil-ariane__rang { font-size: 12px; color: var(--texte-doux); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.barre-haut__recherche {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 10px;
+  border: 1px solid var(--bordure);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--texte-doux);
+  font-size: 13.5px;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.barre-haut__recherche:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--bordure)); color: var(--texte); }
+.barre-haut__recherche .icone { width: 16px; height: 16px; }
+
+@media (max-width: 640px) {
+  .barre-haut__recherche span, .barre-haut__recherche kbd, .fil-ariane__rang { display: none; }
+  .barre-haut__recherche { padding: 8px; }
+}
+
+.progression-lecture {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2), var(--classe-1));
+}
+
+.retour-haut {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 15;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 0;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #fff;
+  box-shadow: 0 12px 28px -10px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+
+/* ---------- Recherche rapide (Ctrl + K) ---------- */
+
+.palette__voile {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 12vh 16px 16px;
+  background: rgb(8 8 20 / 45%);
+  backdrop-filter: blur(4px);
+}
+
+.palette {
+  width: min(620px, 100%);
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  border: 1px solid var(--bordure);
+  background: var(--surface);
+  box-shadow: 0 30px 80px -20px rgb(0 0 0 / 50%);
+  overflow: hidden;
+}
+
+.palette__champ { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--bordure); color: var(--texte-doux); }
+.palette__champ input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--texte); font: 16px "Inter", sans-serif; }
+.palette__resultats { list-style: none; margin: 0; padding: 6px; overflow-y: auto; }
+li.palette__item + li.palette__item { margin-top: 0; }
+
+.palette__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  color: var(--texte);
+}
+
+.palette__item .icone { color: var(--texte-doux); flex: none; }
+.palette__item--actif { background: var(--accent-doux); }
+.palette__item--actif .icone { color: var(--accent); }
+.palette__libelle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette__groupe { font-size: 12px; color: var(--texte-doux); white-space: nowrap; }
+.palette__vide { padding: 18px; color: var(--texte-doux); text-align: center; }
+.palette__pied { display: flex; gap: 16px; padding: 8px 16px; border-top: 1px solid var(--bordure); font-size: 12px; color: var(--texte-doux); }
+
+/* ---------- Confettis ---------- */
+
+.confettis { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 60; pointer-events: none; }
+
+.pied kbd { font-size: 10.5px; padding: 2px 5px; }
+.carte.tache--faite { background-color: var(--surface-2); background-image: none; }
+
+/* La colonne du menu défile : ses blocs gardent leur hauteur, et les grilles ne s'élargissent pas avec un titre long. */
+.lateral > * { flex-shrink: 0; }
+.lateral__nav, .lateral__seances { grid-template-columns: minmax(0, 1fr); }
+.lateral__liste, .lateral__liste li { min-width: 0; }
+
+/* L'en-tête laisse voir le réseau 3D du fond (le voile reste léger côté texte pour la lisibilité). */
+.heros {
+  background:
+    linear-gradient(100deg, color-mix(in srgb, var(--surface) 92%, transparent) 0%, color-mix(in srgb, var(--surface) 70%, transparent) 55%, color-mix(in srgb, var(--surface) 12%, transparent) 100%);
+  min-height: 420px;
+}
+.heros::before { mask-image: linear-gradient(90deg, #000, transparent 60%); opacity: 0.35; }
+.fond__voile { background: radial-gradient(ellipse 55% 75% at 46% 55%, color-mix(in srgb, var(--fond) 45%, transparent), transparent 75%); }
+
+@media (max-width: 1100px) {
+  .heros { background: color-mix(in srgb, var(--surface) 86%, transparent); min-height: 0; }
+}

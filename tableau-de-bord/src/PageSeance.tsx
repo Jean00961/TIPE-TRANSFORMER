@@ -1,13 +1,15 @@
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Cloture } from "./composants/Cloture";
 import { ListeTexte, QuestionRevelable } from "./composants/communs";
 import { Deroule } from "./composants/Deroule";
+import { Confettis, ProgressionLecture, RetourEnHaut } from "./composants/Effets";
 import { Icone } from "./composants/Icone";
 import { Labo, visuelsDeLaFiche } from "./composants/Labo";
 import { Lateral, type Categorie } from "./composants/Lateral";
+import { Palette, type Commande } from "./composants/Palette";
 import { PanneauSeance } from "./composants/PanneauSeance";
 import { Parcours } from "./composants/Parcours";
-import { ReseauAnime } from "./composants/ReseauAnime";
 import { Taches } from "./composants/Taches";
 import { Theorie } from "./composants/Theorie";
 import { useCategorieDansAdresse, useHorloge, useStockageLocal, useTheme } from "./hooks";
@@ -16,6 +18,7 @@ import { texteBrut } from "./texte/analyse";
 import { Blocs, EnLigne } from "./texte/Texte";
 import type { EtatSeance, Fiche, IndexSeances } from "./types";
 import { figuresDeLaSeance } from "./visuels/figures";
+import { entreeVisuel } from "./visuels/registre";
 
 const ETAT_VIDE: EtatSeance = { coches: {}, livrables: {} };
 
@@ -60,6 +63,8 @@ export function PageSeance({
   const [menuReplie, setMenuReplie] = useStockageLocal("tipe-menu-replie", false, (b) => b === true);
   const maintenant = useHorloge(5000);
   const [theme, basculerTheme] = useTheme();
+  const [paletteOuverte, setPaletteOuverte] = useState(false);
+  const [confettis, setConfettis] = useState(0);
   const visuels = useMemo(() => visuelsDeLaFiche(fiche), [fiche]);
   const figures = useMemo(() => figuresDeLaSeance(fiche.numero), [fiche.numero]);
 
@@ -72,30 +77,47 @@ export function PageSeance({
 
   const categories = useMemo(() => {
     const liste: (Categorie | false)[] = [
-      { id: "accueil", libelle: "Vue d'ensemble", icone: "accueil" },
-      { id: "deroule", libelle: "Déroulé", icone: "deroule", badge: "2 h" },
+      { id: "accueil", libelle: "Vue d'ensemble", icone: "accueil", groupe: "preparer" },
+      { id: "deroule", libelle: "Déroulé minuté", icone: "deroule", groupe: "preparer", badge: "2 h" },
       fiche.rappel_actif.length > 0 && {
         id: "rappel",
         libelle: "Rappel actif",
         icone: "rappel",
+        groupe: "preparer",
         badge: String(fiche.rappel_actif.length),
       },
-      { id: "theorie", libelle: "Théorie", icone: "theorie", badge: `${dureeTheorie} min` },
+      { id: "theorie", libelle: "Théorie", icone: "theorie", groupe: "preparer", badge: `${dureeTheorie} min` },
       (visuels.length > 0 || figures.length > 0) && {
         id: "labo",
         libelle: "Labo interactif",
         icone: "labo",
+        groupe: "preparer",
         badge: String(visuels.length + figures.length),
       },
-      { id: "code", libelle: "Code", icone: "code", badge: `${code.nombreFaites}/${code.nombreTotal}` },
-      { id: "livrables", libelle: "Livrables", icone: "livrables", badge: `${livrablesFaits}/${fiche.livrables.length}` },
+      {
+        id: "code",
+        libelle: "Tâches de code",
+        icone: "code",
+        groupe: "coder",
+        badge: `${code.nombreFaites}/${code.nombreTotal}`,
+        complete: code.nombreTotal > 0 && code.nombreFaites === code.nombreTotal,
+      },
+      {
+        id: "livrables",
+        libelle: "Livrables",
+        icone: "livrables",
+        groupe: "coder",
+        badge: `${livrablesFaits}/${fiche.livrables.length}`,
+        complete: fiche.livrables.length > 0 && livrablesFaits === fiche.livrables.length,
+      },
       fiche.questions_jury.length > 0 && {
         id: "jury",
         libelle: "Questions de jury",
         icone: "jury",
+        groupe: "conclure",
         badge: String(fiche.questions_jury.length),
       },
-      { id: "cloture", libelle: "Clôture et journal", icone: "cloture" },
+      { id: "cloture", libelle: "Clôture et journal", icone: "cloture", groupe: "conclure" },
     ];
     return liste.filter((c): c is Categorie => c !== false);
   }, [fiche, dureeTheorie, code.nombreFaites, code.nombreTotal, livrablesFaits, visuels.length, figures.length]);
@@ -131,6 +153,29 @@ export function PageSeance({
     return () => window.removeEventListener("keydown", surTouche);
   }, [setMenuReplie]);
 
+  // Ctrl + K (ou Cmd + K) ouvre la recherche rapide ; ← et → passent d'une catégorie à l'autre.
+  useEffect(() => {
+    const surTouche = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOuverte((o) => !o);
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || paletteOuverte) return;
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      // Pas quand on tape du texte, règle un curseur ou fait tourner une scène 3D.
+      const cible = e.target as HTMLElement | null;
+      if (cible?.closest("input, textarea, select, canvas, [contenteditable='true'], [role='radiogroup']")) return;
+      const voisine = e.key === "ArrowLeft" ? precedente : suivante;
+      if (voisine) {
+        e.preventDefault();
+        ouvrirCategorie(voisine.id);
+      }
+    };
+    window.addEventListener("keydown", surTouche);
+    return () => window.removeEventListener("keydown", surTouche);
+  });
+
   // Le bouton de la barre du haut ouvre le tiroir sur téléphone, déplie le menu sur ordinateur.
   const ouvrirMenu = () => {
     if (window.matchMedia("(max-width: 900px)").matches) setMenuOuvert(true);
@@ -151,11 +196,67 @@ export function PageSeance({
     chrono = { temps: formaterMinutes(minutesEcoulees), creneau: creneau ? texteBrut(creneau.titre) : "Clôture" };
   }
 
+  const commandes: Commande[] = [
+    ...categories.map((c) => ({
+      id: `cat-${c.id}`,
+      libelle: c.libelle,
+      groupe: `Séance ${fiche.numero}`,
+      icone: c.icone,
+      action: () => ouvrirCategorie(c.id),
+    })),
+    ...visuels.flatMap((nom) => {
+      const e = entreeVisuel(nom);
+      return e
+        ? [
+            {
+              id: `vis-${nom}`,
+              libelle: texteBrut(e.titre),
+              groupe: "Visuel du labo",
+              icone: "labo" as const,
+              motsCles: texteBrut(e.description),
+              action: () => {
+                ouvrirCategorie("labo");
+                window.setTimeout(() => document.getElementById(`visuel-${nom}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+              },
+            },
+          ]
+        : [];
+    }),
+    ...index.seances
+      .filter((s) => s.fiche && s.id !== fiche.id)
+      .map((s) => ({
+        id: `seance-${s.id}`,
+        libelle: `S${s.numero} · ${s.titre}`,
+        groupe: "Autre séance",
+        icone: "fleche" as const,
+        motsCles: `seance ${s.numero}`,
+        action: () => onChoisir(s.id),
+      })),
+    {
+      id: "action-theme",
+      libelle: theme === "sombre" ? "Passer en thème clair" : "Passer en thème sombre",
+      groupe: "Action",
+      icone: theme === "sombre" ? "soleil" : "lune",
+      motsCles: "theme couleur sombre clair nuit jour",
+      action: basculerTheme,
+    },
+    ...(etat.debut === undefined
+      ? [{ id: "action-chrono", libelle: "Démarrer le chrono de séance", groupe: "Action", icone: "lecture" as const, motsCles: "chrono temps", action: demarrer }]
+      : []),
+    {
+      id: "action-menu",
+      libelle: menuReplie ? "Déplier le menu" : "Replier le menu",
+      groupe: "Action",
+      icone: "replier",
+      motsCles: "menu barre laterale",
+      action: () => setMenuReplie((r) => !r),
+    },
+  ];
+
   const contenus: Record<string, () => ReactNode> = {
     accueil: () => (
       <>
         <header className={`heros phase-${fiche.phase}`}>
-          <ReseauAnime />
           <div className="heros__texte">
             <div className="heros__surtitre">
               Séance {fiche.numero} / {index.seances.length}
@@ -266,7 +367,14 @@ export function PageSeance({
         <Taches
           taches={fiche.taches}
           coches={etat.coches}
-          onCocher={(id, fait) => modifier({ coches: { ...etat.coches, [id]: fait } })}
+          onCocher={(id, fait) => {
+            const coches = { ...etat.coches, [id]: fait };
+            const apres = minutesDeCode(fiche, coches);
+            if (fait && apres.nombreTotal > 0 && apres.nombreFaites === apres.nombreTotal && code.nombreFaites < code.nombreTotal) {
+              setConfettis((c) => c + 1);
+            }
+            modifier({ coches });
+          }}
         />
         {fiche.plan_b.length > 0 && (
           <Bloc titre="Si on prend du retard">
@@ -326,28 +434,58 @@ export function PageSeance({
           setMenuOuvert(false);
           onChoisir(id);
         }}
+        seance={{
+          numero: fiche.numero,
+          titre: texteBrut(fiche.titre),
+          date: dateLongue(fiche.date),
+          progression: code.total ? code.faites / code.total : 0,
+          libelleProgression: `${code.nombreFaites} / ${code.nombreTotal} tâches de code faites`,
+        }}
         chrono={chrono}
         onDemarrer={demarrer}
         ouvert={menuOuvert}
         onFermer={() => setMenuOuvert(false)}
         onReplier={() => setMenuReplie(true)}
-        theme={theme}
-        onTheme={basculerTheme}
+        onRecherche={() => {
+          setMenuOuvert(false);
+          setPaletteOuverte(true);
+        }}
       />
 
       <div className="principal">
-        <header className="barre-mobile">
+        <header className="barre-haut">
+          <ProgressionLecture />
           <button
             type="button"
-            className="bouton-icone"
+            className="bouton-icone barre-haut__menu"
             onClick={ouvrirMenu}
             aria-label="Ouvrir le menu"
             title="Ouvrir le menu (Ctrl + B)"
           >
             <Icone nom="menu" />
           </button>
-          <span className="barre-mobile__titre">{categorie?.libelle}</span>
-          {chrono && <span className="pastille-chrono">{chrono.temps}</span>}
+          <nav className="fil-ariane" aria-label="Vous êtes ici">
+            <span className="fil-ariane__seance">S{fiche.numero}</span>
+            <span className="fil-ariane__sep" aria-hidden="true">
+              /
+            </span>
+            <span className="fil-ariane__cat">{categorie?.libelle}</span>
+            {rang >= 0 && (
+              <span className="fil-ariane__rang">
+                {rang + 1} / {categories.length}
+              </span>
+            )}
+          </nav>
+          <button type="button" className="barre-haut__recherche" onClick={() => setPaletteOuverte(true)} aria-label="Recherche rapide (Ctrl + K)">
+            <Icone nom="chercher" />
+            <span>Rechercher</span>
+            <kbd>Ctrl K</kbd>
+          </button>
+          {chrono && (
+            <span className="pastille-chrono" title={chrono.creneau}>
+              {chrono.temps}
+            </span>
+          )}
           <button
             type="button"
             className="bouton-icone"
@@ -372,9 +510,18 @@ export function PageSeance({
             </>
           )}
 
-          <div key={active} className="apparition">
-            {contenus[active]?.()}
-          </div>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={active}
+              className="apparition"
+              initial={{ opacity: 0, y: 14, filter: "blur(4px)" }}
+              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+              exit={{ opacity: 0, y: -8, filter: "blur(2px)" }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {contenus[active]?.()}
+            </motion.div>
+          </AnimatePresence>
 
           <nav className="pagination" aria-label="Catégorie précédente ou suivante">
             {precedente ? (
@@ -408,10 +555,15 @@ export function PageSeance({
           </nav>
 
           <footer className="pied discret">
-            Fiche préparée le {dateLongue(fiche.genere_le)}. Les cases cochées et le chrono restent dans ce navigateur.
+            Fiche préparée le {dateLongue(fiche.genere_le)}. Les cases cochées et le chrono restent dans ce navigateur. Raccourcis :{" "}
+            <kbd>Ctrl K</kbd> recherche, <kbd>←</kbd> <kbd>→</kbd> catégories, <kbd>Ctrl B</kbd> menu.
           </footer>
         </main>
       </div>
+
+      <Palette ouverte={paletteOuverte} onFermer={() => setPaletteOuverte(false)} commandes={commandes} />
+      <RetourEnHaut />
+      <Confettis declencheur={confettis} />
     </div>
   );
 }

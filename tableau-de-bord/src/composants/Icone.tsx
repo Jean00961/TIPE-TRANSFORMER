@@ -67,6 +67,29 @@ const TRACES = {
       <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
     </>
   ),
+  chercher: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m20 20-4.2-4.2" />
+    </>
+  ),
+  lecture: (
+    <>
+      <path d="M8 5.5v13l10.5-6.5z" />
+    </>
+  ),
+  haut: (
+    <>
+      <path d="M12 19V5" />
+      <path d="m6 11 6-6 6 6" />
+    </>
+  ),
+  fleche: (
+    <>
+      <path d="M5 12h14" />
+      <path d="m13 6 6 6-6 6" />
+    </>
+  ),
   menu: (
     <>
       <path d="M4 7h16" />
