@@ -791,6 +791,26 @@ li.creneau + li.creneau { margin-top: 0; }
 .revelable__reponse > :first-child { margin-top: 0; }
 .revelable__reponse > :last-child { margin-bottom: 0; }
 
+/* Menus déroulants des fiches (« ::: Titre » … « ::: ») : un complément qu'on ouvre si besoin. */
+.deroulant { margin: 10px 0; border: 1px solid var(--bordure); border-radius: 10px; background: var(--surface-2); }
+.deroulant > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 9px 12px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.deroulant > summary::-webkit-details-marker { display: none; }
+.deroulant > summary::before { content: "▸"; flex: none; transition: transform 0.15s ease; }
+.deroulant[open] > summary::before { transform: rotate(90deg); }
+.deroulant > summary:hover { background: var(--accent-doux); border-radius: 10px; }
+.deroulant__corps { padding: 2px 14px 10px; border-top: 1px solid var(--bordure); }
+.deroulant__corps > :first-child { margin-top: 8px; }
+.deroulant__corps > :last-child { margin-bottom: 0; }
+
 /* ---------- Théorie ---------- */
 
 .notion { padding: 0; overflow: hidden; }

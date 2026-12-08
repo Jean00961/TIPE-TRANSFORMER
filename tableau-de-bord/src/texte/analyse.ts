@@ -1,5 +1,8 @@
 // Markdown réduit utilisé dans les fiches : `code`, $formule$, $$formule$$, **gras**, *italique*,
-// listes « - » et « 1. », blocs de code entre lignes ```.
+// listes « - » et « 1. », blocs de code entre lignes ```, et menus déroulants :
+//   ::: Titre du menu
+//   contenu (n'importe quels blocs, y compris un autre menu)
+//   :::
 
 export type Segment =
   | { type: "texte"; valeur: string }
@@ -11,7 +14,8 @@ export type Segment =
 export type Bloc =
   | { type: "paragraphe"; lignes: string[] }
   | { type: "liste"; ordonnee: boolean; items: string[] }
-  | { type: "code"; texte: string };
+  | { type: "code"; texte: string }
+  | { type: "details"; titre: string; blocs: Bloc[] };
 
 const MOTIF_EN_LIGNE = /`([^`]+)`|\$\$([^$]+)\$\$|\$([^$]+)\$|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*/g;
 
@@ -36,6 +40,9 @@ export function decouperEnLigne(texte: string): Segment[] {
 const PUCE = /^\s*- /;
 const NUMERO = /^\s*\d+\. /;
 const CLOTURE_CODE = /^\s*```/;
+const OUVRE_DETAILS = /^\s*:::\s*(\S.*)$/;
+const FERME_DETAILS = /^\s*:::\s*$/;
+const MENU = /^\s*:::/;
 
 export function decouperBlocs(texte: string): Bloc[] {
   const lignes = texte.split("\n");
@@ -45,7 +52,27 @@ export function decouperBlocs(texte: string): Bloc[] {
 
   while (i < lignes.length) {
     const courante = ligne(i);
-    if (CLOTURE_CODE.test(courante)) {
+    const ouverture = OUVRE_DETAILS.exec(courante);
+    if (ouverture) {
+      // On cherche le « ::: » qui ferme CE menu : on compte les menus imbriqués
+      // et on ignore ce qui est dans un bloc de code.
+      const interieur: string[] = [];
+      let profondeur = 1;
+      let dansCode = false;
+      i++;
+      while (i < lignes.length) {
+        const l = ligne(i);
+        if (CLOTURE_CODE.test(l)) dansCode = !dansCode;
+        else if (!dansCode && OUVRE_DETAILS.test(l)) profondeur++;
+        else if (!dansCode && FERME_DETAILS.test(l) && --profondeur === 0) break;
+        interieur.push(l);
+        i++;
+      }
+      i++;
+      blocs.push({ type: "details", titre: (ouverture[1] ?? "").trim(), blocs: decouperBlocs(interieur.join("\n")) });
+    } else if (FERME_DETAILS.test(courante)) {
+      i++; // « ::: » orphelin : on l'ignore plutôt que de l'afficher.
+    } else if (CLOTURE_CODE.test(courante)) {
       const code: string[] = [];
       i++;
       while (i < lignes.length && !CLOTURE_CODE.test(ligne(i))) code.push(ligne(i++));
@@ -64,6 +91,7 @@ export function decouperBlocs(texte: string): Bloc[] {
         i < lignes.length &&
         ligne(i).trim() !== "" &&
         !CLOTURE_CODE.test(ligne(i)) &&
+        !MENU.test(ligne(i)) &&
         !PUCE.test(ligne(i)) &&
         !NUMERO.test(ligne(i))
       ) {

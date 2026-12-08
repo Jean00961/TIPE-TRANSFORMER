@@ -37,6 +37,38 @@ describe("decouperBlocs", () => {
   });
 });
 
+describe("menus déroulants", () => {
+  it("lit un menu, son titre et son contenu en blocs", () => {
+    const texte = "Avant\n::: Pourquoi **ça** marche ?\nDétail\n- point\n:::\nAprès";
+    expect(decouperBlocs(texte)).toEqual([
+      { type: "paragraphe", lignes: ["Avant"] },
+      {
+        type: "details",
+        titre: "Pourquoi **ça** marche ?",
+        blocs: [
+          { type: "paragraphe", lignes: ["Détail"] },
+          { type: "liste", ordonnee: false, items: ["point"] },
+        ],
+      },
+      { type: "paragraphe", lignes: ["Après"] },
+    ]);
+  });
+
+  it("accepte un menu dans un menu et ignore « ::: » dans du code", () => {
+    const texte = "::: A\n::: B\nb\n:::\n```\n:::\n```\n:::";
+    expect(decouperBlocs(texte)).toEqual([
+      {
+        type: "details",
+        titre: "A",
+        blocs: [
+          { type: "details", titre: "B", blocs: [{ type: "paragraphe", lignes: ["b"] }] },
+          { type: "code", texte: ":::" },
+        ],
+      },
+    ]);
+  });
+});
+
 describe("texteBrut", () => {
   it("retire le balisage", () => {
     expect(texteBrut("Le pas $\\eta$ sert-il à **quelque chose** ?")).toBe("Le pas \\eta sert-il à quelque chose ?");

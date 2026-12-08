@@ -27,6 +27,10 @@ CHAMPS_FICHE = {
 CONTROLE = re.compile(r"[\x00-\x09\x0b-\x1f]")
 # "\nabla" ou "\neq" non doublés deviennent un saut de ligne : on le repère à l'intérieur d'une formule.
 FORMULE = re.compile(r"\$\$[^$]*\$\$|\$[^$]*\$")
+# Menus déroulants : une ligne « ::: Titre » ouvre, une ligne « ::: » seule ferme.
+BLOC_CODE = re.compile(r"^[ \t]*```.*?^[ \t]*```", re.M | re.S)
+OUVRE_MENU = re.compile(r"^[ \t]*:::[ \t]*\S", re.M)
+FERME_MENU = re.compile(r"^[ \t]*:::[ \t]*$", re.M)
 
 
 def charger(chemin, problemes):
@@ -123,7 +127,7 @@ def verifier_fiche(fiche, attendu, problemes, visuels):
         if "question" not in q or "piste" not in q:
             p("questions_jury[{}] : « question » et « piste » attendus".format(i))
 
-    # Textes : antislashs LaTeX mal échappés et nombre impair de « $ ».
+    # Textes : antislashs LaTeX mal échappés, nombre impair de « $ », menus mal fermés.
     for chemin, texte in parcourir_textes(fiche):
         if CONTROLE.search(texte):
             p("{} : caractère de contrôle (antislash LaTeX non doublé ? écrire \\\\frac et non \\frac)".format(chemin))
@@ -132,6 +136,10 @@ def verifier_fiche(fiche, attendu, problemes, visuels):
             p("{} : nombre impair de « $ »".format(chemin))
         elif any("\n" in m for m in FORMULE.findall(sans_code)):
             p("{} : saut de ligne dans une formule (\\nabla ou \\neq non doublé ?)".format(chemin))
+        hors_code = BLOC_CODE.sub("", texte)
+        ouverts, fermes = len(OUVRE_MENU.findall(hors_code)), len(FERME_MENU.findall(hors_code))
+        if ouverts != fermes:
+            p("{} : {} menu(s) « ::: Titre » pour {} « ::: » de fermeture".format(chemin, ouverts, fermes))
 
 
 def main():

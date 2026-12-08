@@ -1,7 +1,7 @@
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import { useMemo } from "react";
-import { decouperBlocs, decouperEnLigne } from "./analyse";
+import { type Bloc, decouperBlocs, decouperEnLigne } from "./analyse";
 
 export function Formule({ tex, bloc = false }: { tex: string; bloc?: boolean }) {
   const html = useMemo(
@@ -41,11 +41,28 @@ export function EnLigne({ texte }: { texte: string }) {
   );
 }
 
-/** Texte en blocs : paragraphes, listes, blocs de code. */
+/** Texte en blocs : paragraphes, listes, blocs de code, menus déroulants. */
 export function Blocs({ texte }: { texte: string }) {
+  const blocs = useMemo(() => decouperBlocs(texte), [texte]);
+  return <ListeBlocs blocs={blocs} />;
+}
+
+function ListeBlocs({ blocs }: { blocs: Bloc[] }) {
   return (
     <>
-      {decouperBlocs(texte).map((b, k) => {
+      {blocs.map((b, k) => {
+        if (b.type === "details") {
+          return (
+            <details key={k} className="deroulant">
+              <summary>
+                <EnLigne texte={b.titre} />
+              </summary>
+              <div className="deroulant__corps">
+                <ListeBlocs blocs={b.blocs} />
+              </div>
+            </details>
+          );
+        }
         if (b.type === "code") {
           return (
             <pre key={k}>
