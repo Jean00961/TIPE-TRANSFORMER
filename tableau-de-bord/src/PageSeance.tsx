@@ -488,12 +488,20 @@ export function PageSeance({
           )}
           <button
             type="button"
-            className="bouton-icone"
+            className="bouton-theme"
+            data-theme={theme}
             onClick={basculerTheme}
             aria-label={theme === "sombre" ? "Passer en thème clair" : "Passer en thème sombre"}
             title={theme === "sombre" ? "Thème clair" : "Thème sombre"}
           >
-            <Icone nom={theme === "sombre" ? "soleil" : "lune"} />
+            <span className="bouton-theme__piste" aria-hidden="true" />
+            <span className="bouton-theme__curseur" aria-hidden="true" />
+            <span className="bouton-theme__icone bouton-theme__soleil" aria-hidden="true">
+              <Icone nom="soleil" />
+            </span>
+            <span className="bouton-theme__icone bouton-theme__lune" aria-hidden="true">
+              <Icone nom="lune" />
+            </span>
           </button>
         </header>
 

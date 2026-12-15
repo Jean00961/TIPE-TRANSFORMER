@@ -383,6 +383,89 @@ pre code { background: none; border: 0; padding: 0; font-size: 1em; overflow-wra
 .bouton-icone:hover { background: var(--surface-2); border-color: color-mix(in srgb, var(--accent) 40%, var(--bordure)); }
 .bouton-icone--petit { width: 30px; height: 30px; border-radius: 8px; font-size: 16px; line-height: 1; }
 
+.bouton-theme {
+  position: relative;
+  width: 58px;
+  height: 32px;
+  border: 1px solid var(--bordure);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--texte-doux);
+  flex: none;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.bouton-theme:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--bordure)); }
+.bouton-theme:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.bouton-theme__piste,
+.bouton-theme__curseur,
+.bouton-theme__icone {
+  position: absolute;
+  pointer-events: none;
+}
+
+.bouton-theme__piste {
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(135deg, #fff4ca, #ffe7a3);
+  box-shadow: inset 0 0 0 1px rgb(196 136 44 / 12%);
+  transition: background 220ms ease;
+}
+
+.bouton-theme[data-theme="sombre"] .bouton-theme__piste {
+  background: linear-gradient(135deg, #25294b, #17192c);
+  box-shadow: inset 0 0 0 1px rgb(166 176 255 / 10%);
+}
+
+.bouton-theme__curseur {
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  left: 3px;
+  top: 3px;
+  border-radius: 50%;
+  background: #fffdf7;
+  box-shadow: 0 2px 7px rgb(99 69 20 / 18%);
+  transition: transform 220ms cubic-bezier(.2,.75,.25,1), background 220ms ease;
+}
+
+.bouton-theme[data-theme="sombre"] .bouton-theme__curseur {
+  transform: translateX(26px);
+  background: #b8c1ff;
+  box-shadow: 0 2px 8px rgb(9 10 30 / 35%);
+}
+
+.bouton-theme__icone {
+  z-index: 2;
+  top: 7px;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  transition: color 220ms ease, opacity 220ms ease, transform 220ms ease;
+}
+
+.bouton-theme__icone .icone { width: 16px; height: 16px; }
+.bouton-theme__soleil { left: 7px; color: #bd7416; }
+.bouton-theme__lune { right: 7px; color: #8a91b8; }
+
+.bouton-theme[data-theme="clair"] .bouton-theme__soleil,
+.bouton-theme[data-theme="sombre"] .bouton-theme__lune {
+  color: #5d4b20;
+  opacity: 1;
+  transform: scale(1);
+}
+
+.bouton-theme[data-theme="clair"] .bouton-theme__lune,
+.bouton-theme[data-theme="sombre"] .bouton-theme__soleil {
+  opacity: 0.58;
+  transform: scale(.82);
+}
+
+.bouton-theme[data-theme="sombre"] .bouton-theme__lune { color: #f3f5ff; }
+
 .pastille-chrono {
   font-size: 13px;
   font-weight: 600;
