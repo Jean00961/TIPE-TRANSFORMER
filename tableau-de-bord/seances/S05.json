@@ -1,0 +1,268 @@
+{
+  "id": "S05",
+  "numero": 5,
+  "titre": "Embeddings et self-attention",
+  "date": "2027-01-05",
+  "phase": 2,
+  "pilote": "Jean",
+  "copilote": "Martin",
+  "genere_le": "2026-12-15",
+  "objectif": "Écrire et tester les deux premières briques du Transformer : l'embedding (`Embedding`) et l'attention à une tête avec masque causal (`Attention`). On les teste sur de vraies séquences tokenisées par `src/data.py`, on trace la heatmap sur « bonjour le monde » et on mesure le temps de calcul selon $T$, en écrivant la prédiction de pente en log-log avant la mesure.",
+
+  "etat": {
+    "resume": "Les fichiers de S5 sont prêts dans `S5/` (`S5/GUIDE.md`, squelettes dans `S5/src/`, tests à compléter dans `S5/tests/`, scripts d'expériences dans `S5/experiences/`). Sur `main`, S1 et S2 sont en place, mais S3 et S4 contiennent encore des fonctions et tests à `pass`, et ni `S4/journal.md` ni `S4/modeles/mlp_ref.npz` ne sont encore poussés.\n::: Que faut-il vérifier avant de commencer S5 ?\nS4 est **bloquante** (jalon de la phase 1 : MLP $\\ge 95\\,\\%$ en test et `mlp_ref.npz` sauvegardé). Si S4 a été finie localement sans avoir été poussée, faire `git push` et vérifier que `S4/src/couches.py` contient bien `softmax` (seule brique de S4 indispensable dès le début de S5). Sinon, terminer d'abord S4.\n:::",
+    "reliquats": [
+      "S4 (bloquante) : vérifier que `S4/src/couches.py` (`softmax` et `SoftmaxEntropieCroisee`), `S4/modeles/mlp_ref.npz` et `S4/journal.md` sont bien finis et poussés sur `main`.",
+      "S3 / S4 : remplacer les derniers `pass` dans `src/` et `tests/` si ce n'est pas encore poussé."
+    ],
+    "alertes": [
+      "Sur `main`, `S4/journal.md` est encore vide et `S4/modeles/mlp_ref.npz` absent : S4 reste **bloquante** (à finir avant d'avancer si elle n'est pas terminée, au minimum `softmax` pour débloquer S5).",
+      "Un test dont le corps est `pass` passe sous `pytest` : vérifier les `pass` restants dans `S4/` avec `Select-String -Path S4\\src\\*.py, S4\\tests\\*.py -Pattern \"^\\s+pass$\"`.",
+      "Deux sortes de matrices coexistent : `(T, d)` / `(T, d_k)` et `(T, T)` pour $S$ et $A$. Écrire la forme en commentaire à côté de chaque ligne, et toujours tester avec $T \\neq d_k$.",
+      "Échéance SCEI : titre et MCOT à saisir **du 14 janvier au 4 février 2027**. Écrire la **prédiction de pente** dans `S5/journal.md` **avant** de lancer `s5_chrono.py`, et commencer à noter 3 pistes de problématique pour S8 (26 janvier)."
+    ]
+  },
+
+  "acquis": [
+    "Expliquer pourquoi l'embedding est une couche linéaire sans biais sur un one-hot, et pourquoi son backward utilise `np.add.at`.",
+    "Écrire le forward de la self-attention $Y = \\text{softmax}(QK^\\top / \\sqrt{d_k})\\,V$ avec les dimensions de chaque matrice.",
+    "Justifier la division par $\\sqrt{d_k}$ par la variance de $q \\cdot k$ et la saturation du softmax.",
+    "Appliquer le masque causal ($-\\infty$ sur le triangle strictement supérieur **avant** le softmax) et vérifier que chaque ligne somme à 1.",
+    "Justifier le coût $O(T^2 d_k)$ (pente 2 en log-log) et démontrer l'équivariance par permutation sans masque."
+  ],
+
+  "deroule": [
+    { "debut": 0, "fin": 10, "titre": "Rappel actif", "qui": "Chacun seul", "contenu": "Chacun écrit de tête les réponses aux 4 questions sur S4 ci-dessous, puis on compare avec la fiche n°4. Si la formule du softmax stable ne revient pas, on la refait au tableau (2 min) : elle ressert telle quelle aujourd'hui." },
+    { "debut": 10, "fin": 15, "titre": "Relance", "qui": "Pilote", "contenu": "Vérifier l'état de `S4/` (`mlp_ref.npz`, `journal.md`, aucun `pass`), puis lancer `python -m pytest -v` dans `S4/` puis dans `S5/`. Si `softmax` manque dans `S4/`, on le fait en premier (Plan B)." },
+    { "debut": 15, "fin": 40, "titre": "Théorie", "qui": "Les deux", "contenu": "Les 5 notions ci-dessous au tableau (`S5/GUIDE.md`, partie 3) : embedding et `np.add.at`, self-attention avec l'exemple 2×2 à la main, $\\sqrt{d_k}$, masque causal, coût $O(T^2 d_k)$ et permutation." },
+    { "debut": 40, "fin": 105, "titre": "Code", "qui": "Pilote au clavier, copilote vérifie les dimensions", "contenu": "Tâches 0 à 5 ci-dessous dans l'ordre, chaque brique suivie de ses valeurs de contrôle et de ses tests. Minimum vital : tâches 0 à 3 (les figures 4 et 5 peuvent se finir à la maison)." },
+    { "debut": 105, "fin": 115, "titre": "Explication croisée", "qui": "Copilote", "contenu": "Martin explique sans écran le trajet de « bonjour le monde » (tokens, `E[tokens]`, $Q, K, V, S$, masque, $A, Y$ avec chaque forme), pourquoi `np.add.at`, et pourquoi $\\sqrt{d_k}$. Puis Jean pose 2 questions de jury." },
+    { "debut": 115, "fin": 120, "titre": "Clôture", "qui": "Pilote", "contenu": "Remplir `S5/journal.md` (avec la prédiction de pente écrite avant la mesure, la pente mesurée et l'étonnement), commit « S5 : embedding, attention causale, heatmap et chronométrage », push sur `main`." }
+  ],
+
+  "rappel_actif": [
+    {
+      "question": "Écrire le softmax stable d'une ligne $z$, et expliquer pourquoi retirer $\\max_j z_j$ ne change pas le résultat.",
+      "reponse": "$p_j = \\dfrac{e^{z_j - m}}{\\sum_i e^{z_i - m}}$ avec $m = \\max_j z_j$. On multiplie le numérateur et le dénominateur par le même $e^{-m}$, donc le quotient est inchangé. Le plus grand exposant vaut alors $0$, ce qui évite tout débordement numérique."
+    },
+    {
+      "question": "Que vaut $\\partial L / \\partial Z$ pour softmax suivi de l'entropie croisée sur un lot de $n$ exemples ? Quelle est sa forme ?",
+      "reponse": "$\\dfrac{\\partial L}{\\partial Z} = \\dfrac{P - Y}{n}$, de forme `(n, k)`, exactement comme $Z$ et $P$."
+    },
+    {
+      "question": "Pourquoi découpe-t-on les données en trois ensembles (entraînement, validation, test) ? Lequel ne sert qu'une fois ?",
+      "reponse": "L'entraînement ajuste les poids, la validation règle les hyperparamètres et surveille le surapprentissage, et le test donne une estimation honnête finale : il ne sert **qu'une seule fois**."
+    },
+    {
+      "question": "Sur `Z` de forme `(n, k)`, quelle est la forme de `Z.max(axis=1)` ? Et avec `keepdims=True` ?",
+      "reponse": "`(n,)` sans `keepdims` (un vecteur 1D qui ne se soustrait pas ligne par ligne à `(n, k)`). Avec `keepdims=True`, on obtient `(n, 1)`, qui se soustrait à chaque ligne par broadcasting."
+    }
+  ],
+
+  "theorie": [
+    {
+      "id": "t1",
+      "titre": "L'embedding : une couche linéaire déguisée",
+      "duree": 5,
+      "au_tableau": true,
+      "contenu": "Le Transformer reçoit des entiers (les tokens issus de `src/data.py`), alors qu'il ne calcule qu'avec des vecteurs. L'embedding associe à chaque symbole du vocabulaire un vecteur de dimension $d_\\text{modèle}$, stocké dans les lignes d'une matrice $E$.\n\nPour une séquence de $T$ tokens, on lit simplement $T$ lignes de $E$ : `X = E[tokens]`. En écrivant chaque token $i$ en one-hot $y_i$, $y_i E$ est exactement la ligne $i$ de $E$. L'embedding est donc une **couche linéaire sans biais** sur des one-hot, sans jamais faire le produit plein de zéros.\n\nPar analogie avec `Lineaire` ($\\partial L/\\partial W = X^\\top G$), la ligne $i$ de $\\partial L/\\partial E$ est la **somme** des lignes de $G$ aux positions où le token vaut $i$.\n::: Exemple chiffré : pourquoi « o » reçoit-il 3 contributions ?\nDans « bonjour le monde », le « o » (token `8`) apparaît aux positions 1, 4 et 12. Le vecteur `E[8]` a donc servi trois fois dans le forward. Si on modifie `E[8]`, on modifie `X[1]`, `X[4]` et `X[12]` : par la règle de la chaîne, le gradient de `E[8]` vaut `G[1] + G[4] + G[12]`. Avec `G` rempli de 1, `dE[:, 0]` donne le nombre d'apparitions de chaque symbole : `[2, 1, 1, 2, 1, 1, 1, 2, 3, 1, 1]`.\n:::\n::: Pourquoi np.add.at et pas dE[tokens] += G ?\n`dE[tokens] += G` lit `dE[tokens]`, ajoute `G`, puis écrit tout d'un coup : quand un indice revient plusieurs fois dans `tokens`, les écritures s'écrasent et seule la dernière compte (« o » aurait 1 contribution au lieu de 3). `np.add.at(dE, tokens, G)` accumule vraiment chaque occurrence (même piège que la matrice de confusion en S4).\n:::",
+      "formule": "X = Y_\\text{one-hot}\\,E = E[\\text{tokens}], \\qquad \\frac{\\partial L}{\\partial E} = Y_\\text{one-hot}^\\top\\,G",
+      "dimensions": "$E$ et $\\partial L/\\partial E$ : `(|V|, d)` · `tokens` : `(T,)` · $X$ et $G$ : `(T, d)`",
+      "piege": "`dE[tokens] += G` oublie les répétitions (on trouve 1 partout dans `dE[:, 0]`). De plus, `arriere` ne renvoie rien : on ne dérive pas par rapport à des indices entiers."
+    },
+    {
+      "id": "t2",
+      "visuel": "attention",
+      "titre": "La self-attention à une tête",
+      "duree": 8,
+      "au_tableau": true,
+      "contenu": "Contrairement au MLP où chaque ligne traversait le réseau seule, l'attention mélange les $T$ positions de la phrase entre elles. À partir de $X$, on calcule trois projections linéaires sans biais :\n- $Q = XW_q$ (*query*, requête) : ce que chaque position **cherche** ;\n- $K = XW_k$ (*key*, clé) : l'étiquette que chaque position **offre** ;\n- $V = XW_v$ (*value*, valeur) : l'information **transmise** si on la choisit.\n\nChaque score $S_{ij} = (q_i \\cdot k_j)/\\sqrt{d_k}$ mesure l'affinité entre la position $i$ et la position $j$. Le softmax ligne par ligne transforme ces scores en poids $A_{ij} \\ge 0$ de somme $1$ sur chaque ligne, puis $y_i = \\sum_j A_{ij} v_j$ calcule une **moyenne pondérée** des valeurs.\n::: Une analogie : la bibliothèque\nChaque position $i$ arrive avec une question $q_i$ et la compare aux étiquettes $k_j$ de toutes les étagères. Le softmax convertit ces correspondances en proportions, et on repart avec le mélange des contenus $v_j$ selon ces proportions. En S5, $W_q, W_k, W_v$ sont tirées au hasard : on observe la mécanique, pas encore le sens (qui viendra à l'entraînement en S8).\n:::\n::: Pourquoi l'écart-type √(1/d) pour Wq, Wk, Wv et pas He √(2/d) ?\nIl n'y a pas de ReLU après $W_q, W_k, W_v$ (contrairement aux couches cachées du MLP). Comme `Embedding` a une variance de $1$, un écart-type $\\sqrt{1/d}$ donne des coordonnées de $q$ et $k$ de variance $d \\times \\frac{1}{d} \\times 1 = 1$, exactement l'hypothèse de la normalisation par $\\sqrt{d_k}$.\n:::\n::: Exemple à la main (2 positions, à faire au tableau)\nPrendre $Q = K = I_2$, $V = \\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}$, $d_k = 2$.\n1. $QK^\\top = I_2$, donc $S = I_2 / \\sqrt{2} \\approx \\begin{pmatrix} 0{,}7071 & 0 \\\\ 0 & 0{,}7071 \\end{pmatrix}$.\n2. Ligne 0 : $\\text{softmax}(0{,}7071 ;\\ 0) = (\\sigma(0{,}7071) ;\\ 1 - \\sigma(0{,}7071)) \\approx (0{,}6698 ;\\ 0{,}3302)$.\n3. $A \\approx \\begin{pmatrix} 0{,}6698 & 0{,}3302 \\\\ 0{,}3302 & 0{,}6698 \\end{pmatrix}$, puis $y_0 = 0{,}6698\\,(1, 2) + 0{,}3302\\,(3, 4) \\approx (1{,}6605 ;\\ 2{,}6605)$.\n:::",
+      "formule": "S = \\frac{QK^\\top}{\\sqrt{d_k}}, \\qquad A = \\text{softmax}(S), \\qquad Y = AV",
+      "dimensions": "$X$ : `(T, d)` · $W_q, W_k, W_v$ : `(d, d_k)` · $Q, K, V, Y$ : `(T, d_k)` · $S, A$ : `(T, T)`",
+      "piege": "Confondre `(T, d_k)` et `(T, T)`, ou écrire `Q @ K` au lieu de `Q @ K.T` : si $d_k = T$, NumPy ne lève aucune erreur et le résultat est faux."
+    },
+    {
+      "id": "t3",
+      "titre": "Pourquoi diviser par $\\sqrt{d_k}$ ?",
+      "duree": 5,
+      "au_tableau": true,
+      "contenu": "Si les coordonnées de $q$ et $k$ sont indépendantes, centrées et de variance $1$, la somme $q \\cdot k = \\sum_{m=1}^{d_k} q_m k_m$ reste centrée mais sa variance vaut $d_k$, donc son écart-type grandit comme $\\sqrt{d_k}$.\n\nPour $d_k = 256$, les scores atteignent typiquement $\\pm 16$ : le softmax place presque tout le poids sur une seule case et $0$ ailleurs. Il **sature**. Diviser par $\\sqrt{d_k}$ ramène la variance des scores à $1$, quelle que soit la dimension $d_k$.\n::: Pourquoi $\\text{Var}(q_m k_m) = 1$ ?\nPar indépendance, $\\mathbb{E}[q_m k_m] = \\mathbb{E}[q_m]\\,\\mathbb{E}[k_m] = 0$, et $\\text{Var}(q_m k_m) = \\mathbb{E}[q_m^2]\\,\\mathbb{E}[k_m^2] = 1 \\times 1 = 1$. Les $d_k$ termes étant indépendants, leurs variances s'additionnent : $\\text{Var}(q \\cdot k) = d_k$ (même calcul que pour l'initialisation de He en S3).\n:::\n::: Pourquoi un softmax saturé empêche-t-il d'apprendre ?\nLorsque $p \\approx (1, 0, \\dots, 0)$, la dérivée du softmax $p_j(\\delta_{ij} - p_i)$ est presque nulle partout : perturber un score ne change presque plus les probabilités. Les gradients de $W_q$ et $W_k$ s'annulent, comme avec une sigmoïde saturée en S2. C'est ce que mesure le bonus B1.\n:::",
+      "formule": "\\text{Var}(q \\cdot k) = d_k \\quad\\Longrightarrow\\quad \\text{Var}\\!\\left(\\frac{q \\cdot k}{\\sqrt{d_k}}\\right) = 1",
+      "dimensions": "$q, k$ : `(d_k,)` · $q \\cdot k$ : scalaire",
+      "piege": "Diviser par `np.sqrt(T)` au lieu de `np.sqrt(d_k)` : rien ne plante, mais la variance des scores n'est plus contrôlée."
+    },
+    {
+      "id": "t4",
+      "titre": "Le masque causal",
+      "duree": 4,
+      "au_tableau": false,
+      "contenu": "Le mini-GPT prédit le caractère suivant : pour prédire $t + 1$, la position $t$ ne doit consulter que les positions $0, \\dots, t$, jamais les positions futures $j > i$.\n\nOn remplace les scores du triangle strictement supérieur ($j > i$) par $-\\infty$ **avant** le softmax. Comme $e^{-\\infty} = 0$, la matrice $A$ devient triangulaire inférieure et chaque ligne somme toujours à $1$.\n::: Pourquoi ne pas mettre des zéros dans $A$ après le softmax ?\nAnnuler $A_{ij}$ après le softmax casse la normalisation : la ligne ne somme plus à $1$ et il faudrait renormaliser. Mettre $-\\infty$ avant le softmax règle les deux d'un coup, et le maximum de chaque ligne reste fini car la diagonale ($j = i$) n'est jamais masquée.\n:::\n::: Pourquoi la première ligne de $A$ vaut-elle toujours $(1, 0, \\dots, 0)$ ?\nLa position $0$ n'a le droit de voir qu'elle-même : sa ligne de scores est $(s_{00}, -\\infty, \\dots, -\\infty)$, donc après softmax elle vaut $(1, 0, \\dots, 0)$ et $y_0 = v_0$. De même, pour un seul token ($T = 1$), $A = [[1]]$ et $Y = V$.\n:::",
+      "formule": "S_{ij} \\leftarrow -\\infty \\text{ si } j > i \\quad\\Longrightarrow\\quad A_{ij} = 0 \\text{ si } j > i \\text{ et } \\sum_j A_{ij} = 1",
+      "dimensions": "masque booléen `np.triu(..., k=1)` : `(T, T)`",
+      "piege": "Écrire `k=0` dans `np.triu` : cela masque aussi la diagonale, et la ligne $0$ entière devient $-\\infty$, produisant des `nan` dans le softmax."
+    },
+    {
+      "id": "t5",
+      "titre": "Coût en $T^2$ et équivariance par permutation",
+      "duree": 3,
+      "au_tableau": true,
+      "contenu": "**Complexité.** Le produit $QK^\\top$ effectue $T^2$ produits scalaires de taille $d_k$, et $AV$ demande encore $T^2 d_k$ opérations, tandis que $A$ occupe $T^2$ cases en mémoire : le coût domine en $O(T^2 d_k)$ pour $T$ grand.\n\n**Équivariance par permutation.** Sans masque et sans encodage de position, permuter les lignes de $X$ permute exactement celles de $Y$ de la même manière : l'attention ne connaît pas l'ordre des caractères (d'où l'encodage positionnel en S6).\n::: Pourquoi une droite de pente 2 en log-log ?\nSi $\\text{temps} \\approx c\\,T^2$, alors $\\ln(\\text{temps}) \\approx 2\\ln T + \\ln c$ : en log-log, on attend une droite de **pente 2**. Pour les petits $T$, le coût fixe de Python/NumPy et les projections linéaires en $O(T d\\, d_k)$ dominent, donc la pente mesurée est plus faible ; on l'ajuste donc sur $T \\ge 256$.\n:::\n::: Pourquoi mesurer la médiane avec un appel d'échauffement ?\nLes perturbations externes (système, cache, ramasse-miettes) ne font qu'allonger ponctuellement certaines mesures : la médiane y est insensible contrairement à la moyenne, et l'échauffement évite de compter la première allocation mémoire.\n:::\n::: Démonstration de l'équivariance en une ligne\nPour une matrice de permutation $P$ ($P^\\top P = I$) et $X' = PX$ : $Q'K'^\\top = P(QK^\\top)P^\\top$. Comme le softmax ligne par ligne commute avec la permutation simultanée des lignes et des colonnes, $A' = PAP^\\top$, puis $Y' = A'V' = PAP^\\top P V = PAV = PY$. Avec le masque causal, la propriété est fausse car le masque dépend de l'ordre.\n:::",
+      "formule": "\\text{temps} \\approx c\\,T^2 d_k \\iff \\ln(\\text{temps}) \\approx 2\\ln T + \\text{cste}, \\qquad \\text{Attention}(PX) = P\\,\\text{Attention}(X)",
+      "dimensions": "$P$ : `(T, T)` (matrice de permutation)",
+      "piege": "Tester l'équivariance par permutation avec `causal=True` : elle n'est vraie que sans masque (`causal=False`)."
+    }
+  ],
+
+  "taches": [
+    {
+      "id": "c0",
+      "titre": "Recopier S4 et la tokenisation dans S5",
+      "duree": 5,
+      "fichier": "S5/src/",
+      "bonus": false,
+      "etapes": [
+        "**Avant tout** : vérifier que `S4/src/couches.py` contient bien `softmax` (sinon l'écrire d'abord selon `S4/GUIDE.md`, tâche 1) et qu'aucun `pass` ne bloque `S4/`.",
+        "**Étape 1** : depuis la racine du dépôt, copier `S4/src/couches.py`, `S4/src/verif_gradient.py`, `S4/tests/test_couches.py`, `S4/tests/test_verif_gradient.py` et `src/data.py` dans `S5/`.",
+        "**Étape 2** : lancer `python -m pytest -v` depuis `S5/` et vérifier que les tests recopiés passent avant toute nouvelle ligne.",
+        "**Contrôle** : `tokeniser(\"bonjour le monde\")[0]` renvoie `[1, 8, 7, 4, 8, 10, 9, 0, 5, 3, 0, 6, 8, 7, 2, 3]` ($|V| = 11$, $T = 16$)."
+      ],
+      "test": "Dans `S5/`, `pytest` est vert avec les tests de `couches` et `verif_gradient` recopiés."
+    },
+    {
+      "id": "c1",
+      "titre": "Écrire et tester la classe `Embedding`",
+      "duree": 10,
+      "fichier": "S5/src/embedding.py",
+      "bonus": false,
+      "etapes": [
+        "**`__init__(n_symboles, d_modele, rng)`** : initialiser `self.E` de forme `(n_symboles, d_modele)` selon $\\mathcal{N}(0, 1)$.",
+        "**`avant(tokens)`** : stocker `self.tokens = np.asarray(tokens)` et renvoyer `self.E[self.tokens]` de forme `(T, d_modele)`.",
+        "**`arriere(G)`** : initialiser `self.dE = np.zeros_like(self.E)`, accumuler avec `np.add.at(self.dE, self.tokens, G)`, et ne rien renvoyer.",
+        "**Contrôle (graine 0)** : `Embedding(11, 8, default_rng(0)).E[0, :4]` $\\approx$ `[0.1257, -0.1321, 0.6404, 0.1049]` ; sur « bonjour le monde », `X` est `(16, 8)` avec `X[0, :4]` $\\approx$ `[-0.7037, -1.2654, -0.6233, 0.0413]` ; avec `G = np.ones((16, 8))`, `dE[:, 0]` = `[2, 1, 1, 2, 1, 1, 1, 2, 3, 1, 1]`."
+      ],
+      "test": "Compléter et décommenter les 4 tests de `S5/tests/test_embedding.py` : `test_formes_et_valeurs`, `test_egal_one_hot_fois_E`, `test_arriere_compte_les_repetitions` et `test_gradient_embedding` (erreur relative $\\approx 10^{-11}$)."
+    },
+    {
+      "id": "c2",
+      "titre": "Masque causal et `attention_produit_scalaire`",
+      "duree": 15,
+      "fichier": "S5/src/attention.py",
+      "bonus": false,
+      "etapes": [
+        "**`masque_causal(T)`** : renvoyer le tableau booléen `(T, T)` valant `True` pour $j > i$ (`np.triu` avec `k=1`).",
+        "**`attention_produit_scalaire(Q, K, V, causal=False)`** : calculer `S = Q @ K.T / np.sqrt(d_k)` (`(T, T)`), appliquer `-np.inf` là où le masque vaut `True` si `causal`, puis `A = softmax(S)` et `Y = A @ V`, et renvoyer `(Y, A)`.",
+        "**Contrôle (`Q = K = I_2`, `V = [[1, 2], [3, 4]]`)** : sans masque, `A` $\\approx$ `[[0.6698, 0.3302], [0.3302, 0.6698]]` et `Y` $\\approx$ `[[1.6605, 2.6605], [2.3395, 3.3395]]` ; avec `causal=True`, `A` $\\approx$ `[[1, 0], [0.3302, 0.6698]]` et `Y[0] == V[0]`.",
+        "**Piège** : appliquer le masque **avant** le softmax (sinon les lignes ne somment plus à 1) et utiliser `k=1` (sinon `nan` sur la ligne 0)."
+      ],
+      "test": "Compléter les 5 premiers tests de `S5/tests/test_attention.py` : `test_masque_causal`, `test_attention_exemple_a_la_main`, `test_lignes_de_A_somment_a_1`, `test_masque_rend_A_triangulaire` et `test_un_seul_token` (avec $T \\neq d_k$)."
+    },
+    {
+      "id": "c3",
+      "titre": "Écrire et tester la classe `Attention`",
+      "duree": 10,
+      "fichier": "S5/src/attention.py",
+      "bonus": false,
+      "etapes": [
+        "**`__init__(d_modele, d_k, rng, causal=True)`** : tirer `Wq`, `Wk`, `Wv` dans cet ordre, de forme `(d_modele, d_k)` avec écart-type $\\sqrt{1 / d_\\text{modele}}$ (pas de ReLU ici, donc pas le facteur 2 de He).",
+        "**`avant(X)`** : conserver `self.X = X`, calculer $Q, K, V$, appeler `attention_produit_scalaire`, mémoriser `self.A` et renvoyer `Y`.",
+        "**Contrôle (graine 0)** : `Attention(16, 16, default_rng(0)).Wq[0, :4]` $\\approx$ `[0.0314, -0.0330, 0.1601, 0.0262]` ; pour $X$ `(5, 16)` et `d_k = 8`, `Y` est `(5, 8)` et `att.A` est `(5, 5)`."
+      ],
+      "test": "Compléter `test_classe_attention_formes` et `test_permutation` (équivariance vraie pour `causal=False`, fausse pour `causal=True`) dans `S5/tests/test_attention.py`."
+    },
+    {
+      "id": "c4",
+      "titre": "Tracer la heatmap d'attention sur « bonjour le monde »",
+      "duree": 10,
+      "fichier": "S5/experiences/s5_heatmap.py",
+      "bonus": false,
+      "etapes": [
+        "**`figure_heatmap()`** : tokeniser `\"bonjour le monde\"`, créer **un seul** `rng = np.random.default_rng(0)` passé d'abord à `Embedding(11, 16, rng)` puis à `Attention(16, 16, rng)`.",
+        "**Affichage** : tracer `att.A` (`(16, 16)`) avec les caractères en abscisse et en ordonnée (remplacer `' '` par `'␣'`), titrer les axes (`position regardée (j)`, `position qui regarde (i)`), et sauvegarder `S5/figures/s5_attention.png`.",
+        "**Contrôle** : `A` est triangulaire inférieure, `A[1, :2]` $\\approx$ `[0.4642, 0.5358]`, et la dernière ligne (le « e » final) met son maximum ($\\approx 0{,}60$) sur la position 3 (le « j »).",
+        "**Observation** : noter dans `S5/journal.md` qu'avec des poids aléatoires on observe uniquement la mécanique causale, pas le sens linguistique (on comparera après S8)."
+      ],
+      "test": "`S5/figures/s5_attention.png` est générée depuis `S5/` et ses lignes somment à 1."
+    },
+    {
+      "id": "c5",
+      "titre": "Chronométrer l'attention selon $T$ (log-log)",
+      "duree": 15,
+      "fichier": "S5/experiences/s5_chrono.py",
+      "bonus": false,
+      "etapes": [
+        "**Avant de lancer quoi que ce soit** : écrire dans `S5/journal.md` la **prédiction de pente** en log-log avec sa justification.",
+        "**`chronometrer()`** : pour $T \\in \\{16, 32, 64, 128, 256, 512, 1024\\}$ et $d = d_k = 64$, faire un appel d'échauffement puis prendre la médiane (`np.median`) de 7 mesures avec `time.perf_counter()`, et écrire `S5/experiences/s5_chrono.csv` (`T,temps_ms`, avec `newline=\"\"`).",
+        "**`figure_chrono(T, temps_ms)`** : tracer `T` et `temps_ms` en log-log avec une droite de référence de pente 2, calculer la pente mesurée via `np.polyfit` sur $T \\ge 256$, et enregistrer `S5/figures/s5_chrono.png`.",
+        "**Repère** : pente attendue $\\approx 2$ pour $T \\ge 256$ (référence $\\approx 1{,}97$, contre $\\approx 1{,}77$ sur tous les points à cause du coût fixe NumPy et des projections linéaires pour les petits $T$)."
+      ],
+      "test": "`S5/experiences/s5_chrono.csv` et `S5/figures/s5_chrono.png` existent, et la pente mesurée pour $T \\ge 256$ est notée et expliquée dans `S5/journal.md`."
+    },
+    {
+      "id": "c6",
+      "titre": "Bonus B1 : effet de $\\sqrt{d_k}$ sur la saturation",
+      "duree": 15,
+      "fichier": "S5/experiences/s5_racine_dk.py",
+      "bonus": true,
+      "etapes": [
+        "**Prédiction d'abord** : écrire dans `S5/journal.md` ce que deviennent le poids maximal moyen d'une ligne et son entropie quand $d_k$ passe de 4 à 256, sans puis avec $\\sqrt{d_k}$.",
+        "**`saturation()` et `figure()`** : mesurer pour $d_k \\in \\{4, 16, 64, 256\\}$ ($T = 32$, graine 0) la probabilité maximale moyenne et l'entropie moyenne des lignes de `softmax(S)` avec et sans division par $\\sqrt{d_k}$, puis générer `S5/figures/s5_racine_dk.png`."
+      ],
+      "test": "`S5/figures/s5_racine_dk.png` existe et est confrontée à la prédiction écrite avant la mesure.",
+      "solution": "Référence ($T = 32$, graine 0 ; entropie uniforme $\\ln 32 \\approx 3{,}47$) :\n- sans $\\sqrt{d_k}$ : max moyen passe de $0{,}372$ ($d_k = 4$) à $0{,}615$ ($16$), $0{,}784$ ($64$) et $0{,}950$ ($256$), pendant que l'entropie chute de $2{,}17$ à $0{,}14$ : **le softmax sature** ;\n- avec $\\sqrt{d_k}$ : max moyen reste stable vers $0{,}16$ et l'entropie autour de $3{,}00$, indépendamment de $d_k$."
+    }
+  ],
+
+  "plan_b": [
+    "Si S4 n'est pas finie : écrire d'abord `softmax` (5 min, `S4/GUIDE.md` tâche 1), puis avancer sur S5 jusqu'à la tâche 3 (`Attention`), qui est le minimum vital.",
+    "Le softmax donne des `nan` avec le masque : vérifier `k=1` dans `np.triu` (avec `k=0`, la ligne 0 est entièrement masquée).",
+    "Les lignes de $A$ ne somment pas à 1 : le masque a été appliqué après le softmax, ou le softmax normalise les colonnes (`axis=0`).",
+    "Le test de permutation échoue : vérifier qu'il est exécuté avec `causal=False`.",
+    "Le chronométrage est trop long : s'arrêter à $T = 512$ ou réduire à 5 répétitions.",
+    "Module introuvable à l'import : lancer `pytest` et les scripts depuis `S5/`, là où se trouve `pytest.ini`."
+  ],
+
+  "livrables": [
+    "`S5/src/embedding.py` et `S5/src/attention.py` complets avec leurs tests écrits et verts (`test_embedding.py`, `test_attention.py`)",
+    "`S5/figures/s5_attention.png` (heatmap sur « bonjour le monde »)",
+    "`S5/experiences/s5_chrono.csv` et `S5/figures/s5_chrono.png` (graphe log-log)",
+    "`S5/journal.md` rempli avec la **prédiction de pente écrite avant la mesure** et la pente mesurée pour $T \\ge 256$",
+    "Fiche-équations A5 n°5",
+    "Commit « S5 » poussé sur `main`"
+  ],
+
+  "questions_jury": [
+    {
+      "question": "Pourquoi diviser les scores par $\\sqrt{d_k}$ ?",
+      "piste": "Si les coordonnées de $q$ et $k$ sont indépendantes et de variance 1, $\\text{Var}(q \\cdot k) = d_k$. Sans normalisation, les scores grandissent en $\\sqrt{d_k}$, le softmax sature et ses gradients s'annulent (vérifié en bonus B1)."
+    },
+    {
+      "question": "Pourquoi utiliser un masque causal, et pourquoi mettre $-\\infty$ avant le softmax ?",
+      "piste": "Pour prédire le caractère suivant sans lire les caractères futurs. Mettre $-\\infty$ avant le softmax annule $e^{-\\infty} = 0$ tout en conservant des lignes qui somment à 1."
+    },
+    {
+      "question": "Quel est le coût en calcul et en mémoire de l'attention, et que montre la mesure ?",
+      "piste": "$O(T^2 d_k)$ en calcul et $O(T^2)$ en mémoire, soit une pente théorique de $2$ en log-log. Pour les petits $T$, le coût fixe de NumPy et les projections linéaires en $O(T)$ dominent ; sur $T \\ge 256$, la pente mesurée approche $2$."
+    },
+    {
+      "question": "La self-attention connaît-elle l'ordre des tokens ?",
+      "piste": "Non : sans masque, $\\text{Attention}(PX) = P\\,\\text{Attention}(X)$ (démonstration avec $P^\\top P = I$). C'est pour cela qu'on ajoute un encodage positionnel en S6."
+    },
+    {
+      "question": "Qu'est-ce qu'un embedding, et comment calcule-t-on son gradient ?",
+      "piste": "Une couche linéaire sans biais sur des vecteurs one-hot ($Y_\\text{one-hot} E$), optimisée par lecture de lignes `E[tokens]`. Son gradient accumule `G` dans les lignes correspondantes avec `np.add.at` pour compter chaque répétition."
+    }
+  ],
+
+  "ancrage": {
+    "phrase": "Chaque position fait une moyenne pondérée des valeurs des positions qu'elle a le droit de voir.",
+    "fiche": "Fiche A5 n°5 : `X = E[tokens]` et `np.add.at` ; $Q, K, V$ `(T, d_k)` ; $A = \\text{softmax}(QK^\\top / \\sqrt{d_k})$ `(T, T)` et $Y = AV$ ; $\\text{Var}(q \\cdot k) = d_k$ ; masque causal $-\\infty$ avant softmax (`k=1`) ; coût $O(T^2 d_k)$ (pente 2) ; équivariance par permutation sans masque ; pièges (`K.T`, $\\sqrt{d_k}$ vs $\\sqrt{T}$, `np.add.at`)."
+  },
+
+  "etonnement": "la pente réelle en log-log qui s'écarte de 2 pour les petits T à cause du coût fixe NumPy, ou l'entropie qui s'effondre sans √dk alors que la mécanique paraît identique.",
+
+  "suite": {
+    "id": "S06",
+    "titre": "Multi-head, bloc et modèle complet (forward)",
+    "a_relire": "S6 a lieu le mardi 12 janvier 2027 : on assemble l'attention multi-tête, l'encodage de position, la LayerNorm et le bloc Transformer pour obtenir un mini-GPT complet (forward). La veille, relire la fiche n°5, la ligne « première action » de `S5/journal.md`, et préparer la prédiction de perte initiale d'un modèle non entraîné sur un vocabulaire de taille $|V|$ (rappel S4 : $\\ln 10$ pour 10 classes). Penser aussi à noter 3 pistes de problématique (MCOT entre le 14 janvier et le 4 février)."
+  }
+}

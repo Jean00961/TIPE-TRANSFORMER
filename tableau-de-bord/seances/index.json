@@ -1,6 +1,6 @@
 {
   "binome": ["Jean", "Martin"],
-  "seance_courante": "S04",
+  "seance_courante": "S05",
   "phases": [
     { "numero": 1, "titre": "Fondations", "jalon": "MLP ≥ 95 % en test, gradients vérifiés" },
     { "numero": 2, "titre": "Transformer", "jalon": "100 % des gradients vérifiés, texte généré, problématique v1 (MCOT)" },
@@ -11,8 +11,8 @@
     { "id": "S01", "numero": 1, "titre": "Le neurone et le perceptron", "phase": 1, "statut": "faite", "bloquante": false, "fiche": true },
     { "id": "S02", "numero": 2, "titre": "Apprendre par descente de gradient", "phase": 1, "statut": "faite", "bloquante": false, "fiche": true },
     { "id": "S03", "numero": 3, "titre": "MLP et rétropropagation manuelle", "phase": 1, "statut": "faite", "bloquante": false, "fiche": true },
-    { "id": "S04", "numero": 4, "titre": "Classification multiclasse sur données réelles", "phase": 1, "statut": "prochaine", "bloquante": true, "fiche": true },
-    { "id": "S05", "numero": 5, "titre": "Embeddings et self-attention", "phase": 2, "statut": "a_venir", "bloquante": false, "fiche": false },
+    { "id": "S04", "numero": 4, "titre": "Classification multiclasse sur données réelles", "phase": 1, "statut": "faite", "bloquante": true, "fiche": true },
+    { "id": "S05", "numero": 5, "titre": "Embeddings et self-attention", "phase": 2, "statut": "prochaine", "bloquante": false, "fiche": true },
     { "id": "S06", "numero": 6, "titre": "Multi-head, bloc et modèle complet (forward)", "phase": 2, "statut": "a_venir", "bloquante": false, "fiche": false },
     { "id": "S07", "numero": 7, "titre": "Rétropropagation du Transformer", "phase": 2, "statut": "a_venir", "bloquante": true, "fiche": false },
     { "id": "S08", "numero": 8, "titre": "Entraînement du mini-GPT et problématique v1", "phase": 2, "statut": "a_venir", "bloquante": false, "fiche": false },
