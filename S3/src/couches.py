@@ -16,20 +16,11 @@ import numpy as np
 
 
 def sigmoide(z):
-    """Sigmoïde stable numériquement : recopiez votre version de S2.
 
-    Reçoit : un nombre ou un tableau de n'importe quelle forme.
-    Renvoie : un tableau de même forme, à valeurs dans [0, 1].
-
-    Valeurs de contrôle (les mêmes qu'en S2) :
-    - sigmoide(0) -> 0.5
-    - sigmoide(2) -> 0.8807970...
-    - sigmoide(np.array([-1000., 0., 1000.])) -> [0, 0.5, 1], SANS warning
-
-    Elle doit maintenant marcher aussi sur une matrice (n, 1) : vérifiez
-    sigmoide(np.zeros((3, 1))).shape == (3, 1).
-    """
-    pass
+    t = np.array(z, dtype=float)
+    e = np.exp(-np.abs(t))
+    
+    return np.where(t >= 0, 1 / (1 + e), e / (1 + e))
 
 
 class Lineaire:

@@ -50,7 +50,15 @@ def gradient_numerique(f, w, eps=1e-5):
     - Cette fonction appelle f 2 fois par case : sur une matrice (100, 100),
       cela fait 20 000 appels. On ne s'en sert que sur de PETITES matrices.
     """
-    pass
+    w = np.asarray(w, dtype=float)
+    g = np.zeros_like(w)
+    for indice in np.ndindex(w.shape):
+        w_plus = w.copy()
+        w_plus[indice] += eps
+        w_moins = w.copy()
+        w_moins[indice] -= eps
+        g[indice] = (f(w_plus) - f(w_moins)) / (2 * eps)
+    return g
 
 
 def erreur_relative(g1, g2):
@@ -72,4 +80,10 @@ def erreur_relative(g1, g2):
     erreur dans le gradient à la main. En S3, avec un backward juste, on obtient
     environ 1e-11.
     """
-    pass
+    g1 = np.asarray(g1, dtype=float)
+    g2 = np.asarray(g2, dtype=float)
+    norme_1 = np.linalg.norm(g1)
+    norme_2 = np.linalg.norm(g2)
+    if norme_1 == 0 and norme_2 == 0:
+        return 0.0
+    return float(np.linalg.norm(g1 - g2) / (norme_1 + norme_2))
