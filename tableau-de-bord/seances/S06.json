@@ -1,0 +1,265 @@
+{
+  "id": "S06",
+  "numero": 6,
+  "titre": "Multi-head, bloc et modèle complet (forward)",
+  "date": "2027-01-12",
+  "phase": 2,
+  "pilote": "Martin",
+  "copilote": "Jean",
+  "genere_le": "2026-12-24",
+  "objectif": "Assembler un mini-GPT complet dont le forward transforme une suite de tokens en distribution sur le caractère suivant : attention multi-tête (`MultiTete`), encodage positionnel appris, `LayerNorm`, connexions résiduelles et bloc pre-norm (`Bloc`, `MiniGPT`). Pas de backward aujourd'hui : on valide l'architecture par quatre propriétés (formes, perte initiale $\\approx \\ln|V|$, causalité exacte, nombre de paramètres).",
+
+  "etat": {
+    "resume": "Fiche préparée en avance (24 décembre) : S5 (5 janvier) n'a pas encore eu lieu, donc son état final n'est pas encore connu. Les fichiers de S6 sont prêts dans `S6/` (`S6/GUIDE.md`, squelettes `*_ajouts.py` et `transformer.py`, tests à compléter, scripts bonus dans `S6/experiences/s6_parametres.py`).\n::: Pourquoi n'y a-t-il pas de backward en S6 ?\nLe plan sépare volontairement le forward (S6) et le backward (S7). Un forward se teste par ses **propriétés** : formes, perte de départ, causalité exacte et nombre de paramètres. Si ces quatre tests passent, on sait que l'architecture est juste avant d'écrire une seule dérivée en S7.\n:::",
+    "reliquats": [
+      "S5 : vérifier que `Embedding` (avec son test de gradient), `masque_causal`, `attention_produit_scalaire` et `Attention` sont finis et testés dans `S5/` (aucun `pass` restant). La heatmap et le chronométrage ne bloquent pas S6.",
+      "S4 / S5 : vérifier que `S5/src/couches.py` contient bien `Lineaire`, `ReLU`, `softmax` et `SoftmaxEntropieCroisee`."
+    ],
+    "alertes": [
+      "Les fichiers `S6/src/couches_ajouts.py` et `S6/src/attention_ajouts.py` ne contiennent que les nouveautés : les coller dans les fichiers recopiés de S5 puis supprimer les `*_ajouts.py`, et ajouter `parametres()` à `Embedding`, `Lineaire` et `Attention`.",
+      "Prédiction obligatoire : écrire dans `S6/journal.md` la perte initiale attendue pour $|V| = 11$ et $|V| = 82$ **avant** de lancer `test_perte_initiale_proche_de_ln_V`, ainsi que le choix pre-norm et sa justification.",
+      "Un test dont le corps est `pass` passe sous `pytest` : vérifier `S5/` avant de recopier avec `Select-String -Path S5\\src\\*.py, S5\\tests\\*.py -Pattern \"^\\s+pass$\"`.",
+      "Échéance SCEI : titre et MCOT à saisir **du 14 janvier au 4 février 2027** (ouverture 2 jours après S6). Commencer à préparer ses 3 pistes de problématique pour S8 (26 janvier)."
+    ]
+  },
+
+  "acquis": [
+    "Écrire l'attention multi-tête ($h$ têtes de dimension $d_k = d / h$, concaténation sur `axis=1`, projection $W_o$) et montrer que ses $4d^2$ paramètres et son coût ne dépendent pas de $h$.",
+    "Ajouter un encodage positionnel appris $P$ de forme `(T_max, d)` en réutilisant `Embedding`, et justifier l'addition plutôt que la concaténation.",
+    "Normaliser chaque ligne avec `LayerNorm` (moyenne $0$, variance $1$, paramètres appris $\\gamma$ et $\\beta$) sans mélanger les positions.",
+    "Assembler un bloc pre-norm à la GPT-2 (connexions résiduelles, `LN1`/`MHA`, `LN2`/`MLP` $d \\to 4d \\to d$) et justifier le choix pre-norm face au post-norm.",
+    "Valider `MiniGPT` par ses quatre propriétés : formes, perte initiale $\\approx \\ln|V|$ (avec `ecart_type=0.02` sur la tête), causalité exacte et formule exacte du nombre de paramètres."
+  ],
+
+  "deroule": [
+    { "debut": 0, "fin": 10, "titre": "Rappel actif", "qui": "Chacun seul", "contenu": "Chacun répond de tête aux 4 questions sur S5 ci-dessous, puis on compare avec la fiche n°5. Si une dimension de l'attention ou le masque causal coince, on le reprend 2 min au tableau." },
+    { "debut": 10, "fin": 15, "titre": "Relance", "qui": "Pilote", "contenu": "Vérifier qu'il ne reste aucun `pass` bloquant dans `S5/` (`Embedding`, `Attention`), puis lancer `python -m pytest -v` dans `S5/` puis dans `S6/`. Si l'attention de S5 manque, elle passe en premier (Plan B)." },
+    { "debut": 15, "fin": 40, "titre": "Théorie", "qui": "Les deux", "contenu": "Les 5 notions ci-dessous au tableau (`S6/GUIDE.md`, partie 3) : multi-tête ($4d^2$), encodage de position, LayerNorm avec l'exemple `(1, 2, 3, 4)`, bloc pre-norm et choix d'architecture, modèle complet, perte initiale $\\ln|V|$ et décompte des paramètres." },
+    { "debut": 40, "fin": 105, "titre": "Code", "qui": "Pilote au clavier, copilote vérifie les dimensions", "contenu": "Tâches 0 à 4 ci-dessous dans l'ordre, chaque brique vérifiée par ses valeurs de contrôle puis ses tests. Minimum vital : tâches 0 à 3 et le test de la perte initiale." },
+    { "debut": 105, "fin": 115, "titre": "Explication croisée", "qui": "Copilote", "contenu": "Jean explique sans écran le trajet d'une séquence de 15 tokens jusqu'aux logits `(15, 11)` avec la forme après chaque brique, la différence entre attention et MLP, et le choix pre-norm en trois phrases. Martin pose ensuite 2 questions de jury." },
+    { "debut": 115, "fin": 120, "titre": "Clôture", "qui": "Pilote", "contenu": "Remplir `S6/journal.md` (prédiction de la perte initiale écrite avant le test, choix pre-norm justifié, étonnement), commit « S6 : multi-head, LayerNorm, bloc pre-norm et mini-GPT (forward) », push sur `main`." }
+  ],
+
+  "rappel_actif": [
+    {
+      "question": "Écrire les quatre formules de l'attention à une tête, avec la forme de chaque matrice.",
+      "reponse": "$Q = XW_q$, $K = XW_k$, $V = XW_v$ de forme `(T, d_k)` (avec $X$ `(T, d)` et $W_q, W_k, W_v$ `(d, d_k)`) ; $S = QK^\\top / \\sqrt{d_k}$ et $A = \\text{softmax}(S)$ de forme `(T, T)` ; $Y = AV$ de forme `(T, d_k)`."
+    },
+    {
+      "question": "Pourquoi divise-t-on par $\\sqrt{d_k}$ ? Refaire le calcul de variance en deux lignes.",
+      "reponse": "Si les coordonnées de $q$ et $k$ sont indépendantes, centrées et de variance $1$, alors $\\text{Var}(q \\cdot k) = \\sum_{m=1}^{d_k} \\text{Var}(q_m k_m) = d_k$. Diviser par $\\sqrt{d_k}$ ramène la variance des scores à $1$, ce qui évite que le softmax sature et que ses gradients s'annulent."
+    },
+    {
+      "question": "Où applique-t-on le masque causal, et avec quelle valeur ? Que vaut la première ligne de $A$ ?",
+      "reponse": "On place $-\\infty$ sur le triangle strictement supérieur ($j > i$, `np.triu(..., k=1)`) **avant** le softmax. Comme $e^{-\\infty} = 0$, $A$ est triangulaire inférieure et chaque ligne somme à $1$ ; la première ligne vaut toujours $(1, 0, \\dots, 0)$."
+    },
+    {
+      "question": "Pourquoi le backward de `Embedding` utilise-t-il `np.add.at` plutôt que `dE[tokens] += G` ?",
+      "reponse": "Un symbole répété plusieurs fois dans la séquence doit recevoir la **somme** des gradients de toutes ses positions. `dE[tokens] += G` écrase les écritures concurrentes sur un même indice, alors que `np.add.at(dE, tokens, G)` accumule chaque occurrence."
+    }
+  ],
+
+  "theorie": [
+    {
+      "id": "t1",
+      "titre": "L'attention multi-tête",
+      "duree": 6,
+      "au_tableau": true,
+      "contenu": "Une seule tête ne calcule qu'**une** matrice $A$ pour regarder la séquence. Avec $h$ têtes, chacune possède ses propres $W_q$, $W_k$, $W_v$ et peut suivre une relation différente (caractère précédent, début de mot, ponctuation).\n\nPour garder le même coût, on découpe la dimension : chaque tête travaille en $d_k = d_\\text{modèle} / h$. On concatène leurs sorties **en colonnes** (`np.concatenate(..., axis=1)`), puis une projection $W_o$ `(d, d)` mélange les têtes entre elles.\n\n**Nombre de paramètres** : chaque tête compte $3 d\\, d_k$ coefficients, donc $3 d\\, h\\, d_k = 3 d^2$ pour les $h$ têtes, plus $d^2$ pour $W_o$ : **$4 d^2$ quel que soit $h$**.\n::: Exemple chiffré avec notre mini-GPT ($d = 32$, $h = 4$)\nChaque tête travaille en $d_k = 32 / 4 = 8$, avec $3 \\times 32 \\times 8 = 768$ paramètres, soit $3\\,072$ pour les 4 têtes. En ajoutant $W_o$ ($32 \\times 32 = 1\\,024$), on obtient $4\\,096 = 4 \\times 32^2$, exactement comme avec une seule grosse tête de taille 32. De même, $QK^\\top$ coûte $T^2 d_k$ par tête, soit $T^2 d$ en tout.\n:::\n::: Pourquoi a-t-on besoin de $W_o$ après la concaténation ?\nSans $W_o$, les colonnes $0$ à $7$ ne contiendraient que la tête 0, les colonnes $8$ à $15$ que la tête 1, etc. $W_o$ est une couche linéaire qui recombine toutes les têtes dans chaque coordonnée de sortie. En S12, retirer une tête reviendra à retirer ses 3 matrices **et** ses $d_k$ lignes dans $W_o$ (élagage structuré).\n:::",
+      "formule": "Y_i = \\text{Attention}_i(X), \\qquad Y_c = [Y_1 \\,|\\, Y_2 \\,|\\, \\dots \\,|\\, Y_h], \\qquad \\text{sortie} = Y_c W_o",
+      "dimensions": "$X$, $Y_c$, sortie : `(T, d)` · chaque $Y_i$ : `(T, d_k)` avec $d_k = d/h$ · $W_o$ : `(d, d)` · total : $4d^2$ paramètres",
+      "piege": "Concaténer avec `axis=0` (empile les positions en `(h·T, d_k)` au lieu des colonnes), ou tirer `Wo` avant les têtes (les valeurs de contrôle ne correspondent plus)."
+    },
+    {
+      "id": "t2",
+      "titre": "L'encodage de position appris",
+      "duree": 3,
+      "au_tableau": false,
+      "contenu": "Sans information d'ordre, l'attention est équivariante par permutation (S5). On ajoute donc à chaque vecteur de token un vecteur qui dépend **uniquement de sa position** dans la séquence, stocké dans une matrice apprise $P$ de forme `(T_max, d)`.\n\nC'est simplement une deuxième `Embedding` de $T_\\text{max}$ symboles, interrogée avec `np.arange(T)` : aucune nouvelle classe à écrire.\n::: Pourquoi additionner plutôt que concaténer ?\nConcaténer $[E_\\text{token} \\,|\\, P_\\text{position}]$ doublerait la dimension $d$ et le coût de tout le réseau. L'addition conserve la dimension $d$ : en dimension 32, le réseau peut ranger le caractère et sa position dans des directions différentes. En contrepartie, le modèle ne dépasse pas $T_\\text{max}$ tokens (`assert T <= T_max`), alors que l'encodage sinusoïdal (bonus B2) est calculé par formule pour toute position.\n:::",
+      "formule": "X = E[\\text{tokens}] + P[0, 1, \\dots, T-1]",
+      "dimensions": "$E$ : `(|V|, d)` · $P$ : `(T_max, d)` · `np.arange(T)` : `(T,)` · $X$ : `(T, d)`",
+      "piege": "Accepter une séquence plus longue que `T_max` sans `assert T <= self.T_max`, ou passer `tokens` au lieu de `np.arange(T)` à `emb_pos`."
+    },
+    {
+      "id": "t3",
+      "titre": "LayerNorm : normaliser chaque ligne",
+      "duree": 5,
+      "au_tableau": true,
+      "contenu": "Pour chaque ligne $x$ (une position) de dimension $d$, on calcule sa moyenne $\\mu$ et sa variance $\\sigma^2$, on centre-réduit avec $\\varepsilon = 10^{-5}$ (évite une division par 0 sur une ligne constante), puis on applique deux vecteurs appris $\\gamma$ et $\\beta$ de forme `(d,)`, initialisés à $1$ et $0$.\n\nOn garde `self.Xc` ($\\hat{X}$) et `self.sigma` en cache : ils resserviront dans le backward de S7.\n::: Exemple chiffré : la ligne $(1, 2, 3, 4)$\n$\\mu = 2{,}5$. Écarts : $(-1{,}5 ;\\ -0{,}5 ;\\ 0{,}5 ;\\ 1{,}5)$. $\\sigma^2 = (2{,}25 + 0{,}25 + 0{,}25 + 2{,}25)/4 = 1{,}25$, donc $\\sigma \\approx 1{,}1180$. Résultat : $(-1{,}3416 ;\\ -0{,}4472 ;\\ 0{,}4472 ;\\ 1{,}3416)$ (valeur de contrôle de `test_layernorm_valeurs`).\n:::\n::: Quelle différence avec la division par 16 des pixels en S4 ?\nEn S4, on divisait tous les pixels par une constante fixe avant l'entraînement. `LayerNorm` normalise **chaque ligne avec ses propres statistiques**, à chaque passage, à l'intérieur du réseau, afin de garder des activations d'ordre 1 malgré l'évolution des couches précédentes. Attention : `np.var` divise par $d$ par défaut (`ddof=0`), ne pas passer `ddof=1`.\n:::",
+      "formule": "\\mu = \\frac{1}{d}\\sum_j x_j, \\quad \\sigma^2 = \\frac{1}{d}\\sum_j (x_j - \\mu)^2, \\quad \\hat{x}_j = \\frac{x_j - \\mu}{\\sqrt{\\sigma^2 + \\varepsilon}}, \\quad y_j = \\gamma_j\\,\\hat{x}_j + \\beta_j",
+      "dimensions": "$X$, $\\hat{X}$, $Y$ : `(T, d)` · $\\mu$, $\\sigma$ : `(T, 1)` (`keepdims=True`) · $\\gamma$, $\\beta$ : `(d,)` diffusés sur chaque ligne",
+      "piege": "Utiliser `axis=0` (normalise les colonnes, donc mélange les positions et casse la causalité) ou oublier `keepdims=True`."
+    },
+    {
+      "id": "t4",
+      "titre": "Connexion résiduelle et bloc pre-norm",
+      "duree": 6,
+      "au_tableau": true,
+      "contenu": "Au lieu de remplacer $X$ par $f(X)$, une **connexion résiduelle** ajoute une correction : $X \\leftarrow X + f(X)$. Dans le bloc **pre-norm** (à la GPT-2), chaque sous-couche normalise son entrée avant de calculer sa correction :\n```text\nX ───────┬──────────► (+) ── X1 ───────┬──────────► (+) ── X2\n         │             ▲               │             ▲\n         └► LN1 ► MHA ─┘               └► LN2 ► MLP ─┘\n```\nLe **MLP de position** $\\text{MLP}(Z) = \\text{ReLU}(ZW_1 + b_1)\\,W_2 + b_2$ ($d \\to 4d \\to d$, avec `Lineaire` et `ReLU` de S3) traite chaque ligne séparément, tandis que l'attention fait communiquer les positions entre elles.\n::: Pourquoi les connexions résiduelles aident-elles ?\n1. **Au départ**, si $f(X)$ est petit, $X + f(X) \\approx X$ : empiler des blocs ne détruit pas l'embedding initial.\n2. **Pour le gradient**, la dérivée de $X + f(X)$ vaut $I + f'(X)$ : le terme $I$ offre un chemin direct au gradient, qui traverse les $L$ blocs sans être multiplié par $L$ jacobiennes et sans s'éteindre (en S7 : les gradients s'additionnent à chaque branchement).\n:::\n::: Pre-norm ou post-norm : lequel choisir, et pourquoi ? (question de jury probable)\nL'article original (Vaswani et al., 2017) utilise le **post-norm** : $X_1 = \\text{LN}(X + \\text{MHA}(X))$. On choisit le **pre-norm** de GPT-2 pour trois raisons :\n1. Le flux résiduel $X \\to X_1 \\to X_2$ est une **somme pure** que le gradient traverse sans aucune `LayerNorm`.\n2. L'entraînement est plus stable en pratique, sans échauffement du pas d'apprentissage.\n3. En contrepartie, il faut ajouter une **`LayerNorm` finale (`ln_f`)** avant la tête de sortie car le flux résiduel n'a jamais été normalisé.\nCe choix et sa justification doivent figurer dans `S6/journal.md`.\n:::",
+      "formule": "X_1 = X + \\text{MHA}(\\text{LN}_1(X)), \\qquad X_2 = X_1 + \\text{MLP}(\\text{LN}_2(X_1))",
+      "dimensions": "$X$, $X_1$, $X_2$ : `(T, d)` · couches du MLP : $d \\to 4d \\to d$ (ici $32 \\to 128 \\to 32$)",
+      "piege": "Oublier `X +` (plus de connexion résiduelle), ou écrire `X = self.ln1.avant(X)` puis `X = X + self.mha.avant(X)` (normalise le flux résiduel : post-norm déguisé)."
+    },
+    {
+      "id": "t5",
+      "titre": "Modèle complet, perte initiale et nombre de paramètres",
+      "duree": 5,
+      "au_tableau": true,
+      "contenu": "Le mini-GPT enchaîne embeddings, $L$ blocs, `ln_f` et une tête linéaire `(d, |V|)` :\n```text\ntokens (T,) ─► E[tokens] + P[0..T-1] ─► Bloc 1 ─► ... ─► Bloc L ─► LN_f ─► Lineaire(d, |V|) ─► logits (T, |V|)\n```\nLes cibles sont l'entrée décalée d'un cran (`t[:-1]` $\\to$ `t[1:]`) : une séquence de longueur $T$ fournit $T$ prédictions à la fois, évaluées par `SoftmaxEntropieCroisee` (S4).\n\n**Perte initiale.** Un modèle qui ne sait rien prédit $1/|V|$ partout, d'où $L_0 \\approx -\\ln(1/|V|) = \\ln|V|$. Pour obtenir des logits proches de $0$ dès le départ, la tête est initialisée avec `ecart_type=0.02`.\n\n**Nombre de paramètres.** Un bloc compte $4d^2$ (MHA) $+ 8d^2 + 5d$ (MLP) $+ 4d$ (deux LN) $= 12d^2 + 9d$ paramètres. Le plan résume le total par $N \\approx 12 L d^2 + |V|d$ (sans les termes en $d$ et en supposant la tête partagée avec $E$).\n::: Exemple : entrée et cibles sur « bonjour »\n- Entrée : `b`, `o`, `n`, `j`, `o`, `u` (positions $0$ à $5$).\n- Cible : `o`, `n`, `j`, `o`, `u`, `r`.\nÀ la position 2, le modèle a vu « bon » (grâce au masque causal) et doit prédire « j ».\n:::\n::: Que se passerait-il avec l'init de He sur la tête de sortie ?\nAprès `ln_f`, chaque ligne a une variance $\\approx 1$. Avec He ($\\text{Var}(W) = 2/d$), chaque logit a une variance $\\approx 2$ (écart-type $\\approx 1{,}4$) : le softmax favorise au hasard certains caractères et la perte initiale dépasse $\\ln|V|$ d'environ $1$ ($\\approx 5{,}4$ au lieu de $4{,}4$ pour $|V| = 82$). Avec `ecart_type=0.02`, les logits ont un écart-type $\\approx 0{,}12$ et la perte tombe à quelques centièmes de $\\ln|V|$.\n:::\n::: Calcul chiffré pour $d = 32$, $h = 4$, $L = 2$, $T_\\text{max} = 32$\nAvec $|V| = 82$ (corpus de S8) : 2 blocs = $2 \\times 12\\,576 = 25\\,152$ ; $E$ = $2\\,624$ ; $P$ = $1\\,024$ ; $\\text{LN}_f$ = $64$ ; tête = $2\\,706$. Total : **31 570** (contre $27\\,200$ pour l'approximation du plan). Avec $|V| = 11$ (« bonjour le monde ») : **26 955**. Les MLP représentent $8d^2 / 12d^2 = 2/3$ des paramètres des blocs (donnée clé pour l'élagage de S12).\n:::\n::: Pourquoi ne pas partager $E^\\top$ avec la tête (weight tying) ?\nGPT-2 pose $W_\\text{tête} = E^\\top$ et économise $d|V|$ paramètres. On garde deux matrices séparées pour garder un backward propre en S7 (sinon $E$ recevrait deux gradients : embedding et tête), et on sait expliquer cet écart si le jury compare au plan.\n:::",
+      "formule": "N = L(12d^2 + 9d) + |V|d + T_\\text{max}d + 2d + d|V| + |V|, \\qquad L_0 \\approx \\ln|V|",
+      "dimensions": "entrée/cibles : `(T,)` · logits $Z$ et one-hot $Y$ : `(T, |V|)` · perte $L$ : scalaire",
+      "piege": "Oublier `ln_f` ou laisser l'init de He sur la tête (la perte initiale monte vers $5{,}4$ au lieu de $4{,}4$ pour $|V| = 82$)."
+    }
+  ],
+
+  "taches": [
+    {
+      "id": "c0",
+      "titre": "Recopier S5 et intégrer les ajouts",
+      "duree": 5,
+      "fichier": "S6/src/",
+      "bonus": false,
+      "etapes": [
+        "**Avant tout** : vérifier qu'aucun `pass` ne reste dans `S5/` pour `Embedding` et `Attention`.",
+        "**Étape 1** : depuis la racine du dépôt, copier `S5/src/{couches,verif_gradient,data,embedding,attention}.py` dans `S6/src/` et `S5/tests/*.py` dans `S6/tests/`.",
+        "**Étape 2** : coller le contenu de `S6/src/couches_ajouts.py` à la fin de `S6/src/couches.py` et `S6/src/attention_ajouts.py` à la fin de `S6/src/attention.py` (sans dupliquer `import numpy as np`), supprimer les deux `*_ajouts.py`, puis ajouter `parametres()` à `Embedding`, `Lineaire` et `Attention`.",
+        "**Étape 3** : lancer `python -m pytest -v` depuis `S6/` et vérifier que les tests recopiés de S5 passent avant toute nouvelle ligne."
+      ],
+      "test": "Dans `S6/`, `pytest` est vert avec tous les tests recopiés de S5."
+    },
+    {
+      "id": "c1",
+      "titre": "Écrire et tester `MultiTete`",
+      "duree": 15,
+      "fichier": "S6/src/attention.py",
+      "bonus": false,
+      "etapes": [
+        "**`__init__(d_modele, h, rng, causal=True)`** : vérifier `d_modele % h == 0`, poser `d_k = d_modele // h`, créer la liste des `h` objets `Attention(d_modele, d_k, rng, causal)`, **puis** `self.Wo` `(d_modele, d_modele)` avec écart-type $\\sqrt{1/d_\\text{modele}}$ (dans cet ordre pour les valeurs de contrôle).",
+        "**`avant(X)`** : calculer la sortie de chaque tête, concaténer en colonnes (`np.concatenate(..., axis=1)`) en gardant `self.Yc` en cache (pour S7), puis renvoyer `self.Yc @ self.Wo`.",
+        "**`parametres()`** : renvoyer le dictionnaire des **vrais** tableaux préfixés (`\"tete0.Wq\"`, …, `\"Wo\"`), pas des copies.",
+        "**Contrôle** (`MultiTete(8, 2, default_rng(0))`, `X = default_rng(1).normal(size=(4, 8))`) : sortie `(4, 8)`, `Y[0, :4]` $\\approx$ `[0.1301, 1.2816, 0.9356, -0.5140]`, `Wo[0, :3]` $\\approx$ `[0.3843, -0.0179, -0.1001]`, `tetes[0].A[1, :2]` $\\approx$ `[0.5106, 0.4894]`, 256 paramètres."
+      ],
+      "test": "Compléter les 3 tests de `S6/tests/test_multi_tete.py` : `test_formes_et_valeurs`, `test_une_tete_redonne_l_attention_de_S5` ($h = 1$ et `Wo = np.eye(8)`), `test_nombre_de_parametres_independant_de_h` ($4d^2$ et `AssertionError` si $h$ ne divise pas $d$)."
+    },
+    {
+      "id": "c2",
+      "titre": "Écrire `LayerNorm` et `ecart_type` dans `Lineaire`",
+      "duree": 10,
+      "fichier": "S6/src/couches.py",
+      "bonus": false,
+      "etapes": [
+        "**`LayerNorm.__init__(d, eps=1e-5)`** : initialiser `self.gamma = np.ones(d)`, `self.beta = np.zeros(d)` et `self.eps = eps` (pas de `rng`).",
+        "**`LayerNorm.avant(X)`** : calculer `mu` et `var` par ligne (`axis=1, keepdims=True`, `ddof=0`), mémoriser `self.sigma = np.sqrt(var + self.eps)` et `self.Xc = (X - mu) / self.sigma` (pour S7), renvoyer `self.gamma * self.Xc + self.beta`. Ajouter `parametres()` (`{\"gamma\": ..., \"beta\": ...}`).",
+        "**`Lineaire.__init__`** : ajouter `ecart_type=None` ; s'il vaut `None`, garder l'init de He $\\sqrt{2/d_\\text{entree}}$, sinon tirer `W` avec cet écart-type.",
+        "**Contrôle** : sur `[[1, 2, 3, 4], [2, 2, 2, 6]]` $\\to$ `[[-1.3416, -0.4472, 0.4472, 1.3416], [-0.5773, -0.5773, -0.5773, 1.7320]]` ; sur `[[5, 5, 5, 5]]` $\\to$ zéros sans warning ; `Lineaire(2, 4, default_rng(0)).W[0]` inchangé (`[0.1257, -0.1321, 0.6404, 0.1049]`)."
+      ],
+      "test": "Compléter les 5 tests de `S6/tests/test_layernorm.py` : `test_layernorm_valeurs`, `test_moyenne_0_variance_1_par_ligne`, `test_gamma_beta`, `test_ligne_constante_sans_warning` et `test_lineaire_ecart_type`."
+    },
+    {
+      "id": "c3",
+      "titre": "Écrire `Bloc` et `MiniGPT` (forward)",
+      "duree": 20,
+      "fichier": "S6/src/transformer.py",
+      "bonus": false,
+      "etapes": [
+        "**`Bloc`** : dans `__init__(d_modele, h, rng)`, créer **dans cet ordre** `ln1`, `mha`, `ln2`, `lin1 = Lineaire(d, 4*d, rng)`, `relu`, `lin2 = Lineaire(4*d, d, rng)`. Écrire `avant(X)` (les deux lignes pre-norm avec `X +`) et `parametres()` avec `prefixer`.",
+        "**`MiniGPT.__init__(n_symboles, d_modele=32, h=4, L=2, T_max=32, graine=0)`** : un seul `rng`, puis **dans cet ordre** `emb_tok`, `emb_pos`, les `L` blocs, `ln_f`, `tete = Lineaire(d, n_symboles, rng, ecart_type=0.02)` et `fonction_perte = SoftmaxEntropieCroisee()`.",
+        "**`avant(tokens)`, `perte(tokens, cibles)`, `parametres()`, `nombre_parametres()`** : vérifier `len(tokens) <= self.T_max`, convertir `cibles` en one-hot avec `np.eye(self.n_symboles)[cibles]`, préfixer les blocs `\"bloc0\"`, `\"bloc1\"`, …",
+        "**Contrôle** : `Bloc(32, 4, default_rng(0))` sur `X` `(5, 32)` (graine 1) $\\to$ sortie `[0, :3]` $\\approx$ `[-2.1969, 1.4952, -0.7825]`, 12 576 paramètres ; `MiniGPT(11)` sur « bonjour le monde » (`t[:-1]`, 15 tokens) $\\to$ logits `(15, 11)`, `Z[0, :4]` $\\approx$ `[0.0375, -0.0598, -0.1433, 0.3883]`, 48 tableaux dans `parametres()`."
+      ],
+      "test": "Compléter `test_bloc_formes` et `test_formes_du_modele` (y compris `AssertionError` pour une séquence de 33 tokens) dans `S6/tests/test_transformer.py`."
+    },
+    {
+      "id": "c4",
+      "titre": "Valider le modèle : perte initiale, causalité, paramètres",
+      "duree": 15,
+      "fichier": "S6/tests/test_transformer.py",
+      "bonus": false,
+      "etapes": [
+        "**Avant de lancer le test** : écrire dans `S6/journal.md` la prédiction de perte initiale pour $|V| = 11$ et $|V| = 82$, ainsi que la justification du choix pre-norm.",
+        "**`test_perte_initiale_proche_de_ln_V`** : vérifier $|L - \\ln|V|| < 0{,}1$ sur `MiniGPT(11)` (« bonjour le monde » : $\\approx 2{,}3616$ contre $\\ln 11 \\approx 2{,}3979$) et `MiniGPT(82)` (32 tokens aléatoires graine 1 : $\\approx 4{,}4221$ contre $\\ln 82 \\approx 4{,}4067$, écart-type des logits $\\approx 0{,}117$).",
+        "**`test_causalite`** : changer le token 10 sur une séquence de 32 tokens et vérifier `np.array_equal(Z2[:10], Z[:10])` (égalité **exacte**, écart 0 grâce à $e^{-\\infty} = 0$) et `not np.allclose(Z2[10:], Z[10:])` (écart max $\\approx 0{,}29$).",
+        "**`test_nombre_de_parametres`** : vérifier `nombre_parametres()` contre la formule exacte pour $|V| = 11$ (26 955) et $|V| = 82$ (31 570)."
+      ],
+      "test": "Les 5 tests de `S6/tests/test_transformer.py` sont verts et la perte mesurée est confrontée à la prédiction dans `S6/journal.md`."
+    },
+    {
+      "id": "c5",
+      "titre": "Bonus B1 : où sont les paramètres ?",
+      "duree": 5,
+      "fichier": "S6/experiences/s6_parametres.py",
+      "bonus": true,
+      "etapes": [
+        "**Prédiction d'abord** dans `S6/journal.md` : quelle famille (embeddings, attention, MLP, LayerNorm, tête) pèse le plus dans `MiniGPT(82)` ?",
+        "**`repartition(n_symboles=82)`** : regrouper les clés de `parametres()` par famille, vérifier que la somme vaut `nombre_parametres()` et afficher les pourcentages."
+      ],
+      "test": "La somme des familles vaut 31 570 et la répartition mesurée est comparée à la prédiction.",
+      "solution": "Référence sur `MiniGPT(82)` (31 570 paramètres) :\n- MLP : 16 704 (52,9 %), soit les 2/3 des paramètres des blocs (16 704 / 25 152) ;\n- attention : 8 192 (25,9 %) ;\n- embeddings : 3 648 (11,6 %) ;\n- tête : 2 706 (8,6 %) ;\n- LayerNorm : 320 (1,0 %).\nPoint clé pour S12 : retirer des têtes d'attention ne touche qu'un quart du modèle, alors que les MLP en font plus de la moitié."
+    },
+    {
+      "id": "c6",
+      "titre": "Bonus B2 : l'encodage positionnel sinusoïdal",
+      "duree": 15,
+      "fichier": "S6/experiences/s6_parametres.py",
+      "bonus": true,
+      "etapes": [
+        "**`encodage_sinusoidal(T_max, d)`** : calculer sans boucle $P_{t, 2i} = \\sin(t / 10000^{2i/d})$ et $P_{t, 2i+1} = \\cos(t / 10000^{2i/d})$. Contrôle : `P[0] = [0, 1, 0, 1, ...]`, `P[1, :2]` $\\approx$ `[0.8415, 0.5403]`.",
+        "**`figure_sinusoidal(T_max=64, d=32)`** : tracer $P$ en image (`imshow`) et $P_t \\cdot P_0$ en fonction de $t$, puis enregistrer `S6/figures/s6_sinusoidal.png`."
+      ],
+      "test": "`S6/figures/s6_sinusoidal.png` existe et montre que $P_t \\cdot P_{t'}$ décroît avec la distance $|t - t'|$.",
+      "solution": "Chaque paire de colonnes oscille à une fréquence différente (rapide au début, très lente à la fin). Par $\\cos a\\cos b + \\sin a\\sin b = \\cos(a - b)$, le produit scalaire $P_t \\cdot P_{t'}$ ne dépend que de l'écart $t - t'$ : l'attention accède ainsi aux distances relatives. Non utilisé dans notre modèle (on garde $P$ appris), mais utile à l'oral sur les choix d'architecture."
+    }
+  ],
+
+  "plan_b": [
+    "Si S5 n'est pas finie : finir `Attention` et ses tests d'abord (`S5/GUIDE.md`, tâches 2 et 3), puis S6 jusqu'à la tâche 3 avec une seule tête (`h = 1`).",
+    "La perte initiale vaut environ $5{,}4$ au lieu de $4{,}4$ : la tête est initialisée avec He (oubli de `ecart_type=0.02`).",
+    "La perte vaut `nan` : une ligne entière est masquée (voir S5), ou `LayerNorm` divise par 0 (oubli de $\\varepsilon$).",
+    "Le test de causalité échoue : vérifier que chaque tête est créée avec `causal=True`, puis vérifier `axis=1` dans `LayerNorm`.",
+    "Le nombre de paramètres ne colle pas : afficher `{k: v.shape for k, v in modele.parametres().items()}` et comparer bloc par bloc à la formule (souvent un tableau oublié dans un `parametres()`)."
+  ],
+
+  "livrables": [
+    "`S6/src/attention.py` (`MultiTete`), `S6/src/couches.py` (`LayerNorm` et `ecart_type` dans `Lineaire`) et `S6/src/transformer.py` (`Bloc`, `MiniGPT`) complets",
+    "`S6/tests/test_multi_tete.py`, `test_layernorm.py` et `test_transformer.py` écrits et verts (formes, perte initiale $\\approx \\ln|V|$, causalité exacte, nombre de paramètres)",
+    "`S6/journal.md` rempli avec la **prédiction de la perte initiale écrite avant le test** et le choix pre-norm justifié",
+    "Fiche-équations A5 n°6",
+    "Commit « S6 » poussé sur `main`"
+  ],
+
+  "questions_jury": [
+    {
+      "question": "Pourquoi utiliser plusieurs têtes d'attention ?",
+      "piste": "Chaque tête calcule sa propre matrice $A$, donc sa propre façon de regarder la séquence (relations différentes en parallèle). En prenant $d_k = d/h$, le nombre de paramètres ($4d^2$) et le coût restent ceux d'une seule grosse tête."
+    },
+    {
+      "question": "Pre-norm ou post-norm : pourquoi ce choix ?",
+      "piste": "On choisit le pre-norm à la GPT-2 : le chemin résiduel est une somme pure que le gradient traverse sans LayerNorm, et l'entraînement est plus stable sans échauffement du pas. En contrepartie, on ajoute une LayerNorm finale `ln_f`."
+    },
+    {
+      "question": "À quoi servent les connexions résiduelles ?",
+      "piste": "Chaque bloc ajoute une correction $X + f(X)$ : au départ le réseau est proche de l'identité, et pendant le backward la dérivée $I + f'(X)$ donne un chemin direct au gradient à travers toute la profondeur."
+    },
+    {
+      "question": "Comment savez-vous que votre modèle est bien causal ?",
+      "piste": "Par un test automatique (`test_causalite`) : modifier le token $t$ laisse les logits des positions $< t$ **exactement** égaux (`np.array_equal`, écart 0 grâce à $e^{-\\infty} = 0$), tandis que les positions $\\ge t$ changent."
+    },
+    {
+      "question": "Combien de paramètres contient votre mini-GPT, et où se trouvent-ils ?",
+      "piste": "31 570 paramètres pour $|V| = 82$ ($d = 32$, $h = 4$, $L = 2$, $T_\\text{max} = 32$) selon la formule exacte, contre $27\\,200$ pour l'approximation $12 L d^2 + |V|d$ du plan (tête séparée de $E$, pas de weight tying, plus $P$ et les biais/LN). Les MLP représentent plus de la moitié du modèle (2/3 des blocs)."
+    }
+  ],
+
+  "ancrage": {
+    "phrase": "L'attention fait parler les positions, le MLP fait réfléchir chacune.",
+    "fiche": "Fiche A5 n°6 : multi-head ($h$ têtes $d_k = d/h$, $[Y_1|\\dots|Y_h]\\,W_o$, $4d^2$ paramètres) ; position $X = E[\\text{tokens}] + P[0..T-1]$ ; LayerNorm par ligne ($\\hat{x} = (x - \\mu)/\\sqrt{\\sigma^2 + \\varepsilon}$, $y = \\gamma\\hat{x} + \\beta$) ; bloc pre-norm ($X_1 = X + \\text{MHA}(\\text{LN}_1 X)$, $X_2 = X_1 + \\text{MLP}(\\text{LN}_2 X_1)$) ; perte initiale $\\approx \\ln|V|$ (`ecart_type=0.02`) ; formule exacte de $N$ ; pièges (`axis=1`, `keepdims`, garder `X +`)."
+  },
+
+  "etonnement": "l'écart de causalité qui vaut exactement 0 en flottants (et non 1e-16), ou le fait que les MLP pèsent plus de la moitié des paramètres d'un Transformer alors qu'on parle surtout de l'attention.",
+
+  "suite": {
+    "id": "S07",
+    "titre": "Rétropropagation du Transformer",
+    "a_relire": "S7 a lieu le mardi 19 janvier 2027 : c'est la séance la plus risquée du projet, et elle est **bloquante** (100 % des gradients vérifiés par différences finies). La veille, relire la fiche n°6, la ligne « première action » de `S6/journal.md`, les 3 formules du backward de `Lineaire` (S3), `np.add.at` (S5) et la jacobienne du softmax (S4). Préparer aussi ses 3 pistes de problématique avant S8 (26 janvier ; MCOT sur SCEI avant le 4 février)."
+  }
+}

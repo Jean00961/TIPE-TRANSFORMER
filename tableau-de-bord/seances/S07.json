@@ -1,0 +1,255 @@
+{
+  "id": "S07",
+  "numero": 7,
+  "titre": "Rétropropagation du Transformer",
+  "date": "2027-01-19",
+  "phase": 2,
+  "pilote": "Jean",
+  "copilote": "Martin",
+  "genere_le": "2026-12-24",
+  "objectif": "Écrire le backward de chaque nouvelle brique du Transformer (`softmax_arriere`, `Attention`, `LayerNorm`, `MultiTete`, `Bloc`, `MiniGPT`) et valider **100 % des gradients par différences finies** en float64, dans un ordre strict : une brique n'est commencée que lorsque la précédente est verte.",
+
+  "etat": {
+    "resume": "Fiche préparée en avance (24 décembre) : S5 (5 janvier) et S6 (12 janvier) n'ont pas encore eu lieu, donc l'état final du forward de S6 n'est pas encore connu. Les fichiers de S7 sont prêts dans `S7/` (`S7/GUIDE.md`, squelettes `*_ajouts.py`, `tests/test_backward_briques.py`, `tests/test_gradients_transformer.py` et bonus dans `experiences/s7_tableau_gradients.py`).\n::: Pourquoi le backward du Transformer est-il plus délicat que celui du MLP ?\nDans le MLP, le gradient remontait en ligne droite. Ici, trois nouveautés changent la donne :\n1. **Softmax isolé** : dans l'attention, le softmax n'est pas suivi de l'entropie croisée, il faut donc sa vraie jacobienne (et non $(P - Y)/n$).\n2. **Usages multiples** : $X$ sert à calculer $Q$, $K$ et $V$, et les connexions résiduelles dupliquent le flux : les gradients des différentes branches s'additionnent.\n3. **`LayerNorm`** : chaque coordonnée de sortie dépend de toute la ligne d'entrée via $\\mu$ et $\\sigma$, ce qui produit trois termes dans la dérivée.\n:::",
+    "reliquats": [
+      "S6 : les 4 tests du modèle (`test_formes_du_modele`, `test_perte_initiale_proche_de_ln_V`, `test_causalite`, `test_nombre_de_parametres`) doivent être écrits et verts dans `S6/` avant de démarrer S7.",
+      "S6 : vérifier que les caches attendus par S7 existent bien (`X, Q, K, V, A` dans `Attention`, `Yc` dans `MultiTete`, `Xc` et `sigma` dans `LayerNorm`)."
+    ],
+    "alertes": [
+      "S7 est **bloquante** et la séance la plus risquée du projet : jalon « 100 % des gradients vérifiés » (erreur relative $< 10^{-5}$ sur les 21 tableaux du micro-modèle). En cas de retard, rattrapage obligatoire avant S8 (week-end du 23 janvier).",
+      "Ordre strict : ne pas écrire une ligne d'une brique tant que le test de gradient de la précédente n'est pas vert.",
+      "Les `*_ajouts.py` de `S7/src/` contiennent surtout des **méthodes** (`arriere`, `gradients`) à coller à l'intérieur des classes existantes recopiées de S6 (attention à l'indentation), puis supprimer les `*_ajouts.py`.",
+      "Vérifier `S6/` avant de recopier (`Select-String -Path S6\\src\\*.py, S6\\tests\\*.py -Pattern \"^\\s+pass$\"`), et finir ses 3 pistes de problématique hors séance : S8 (26 janvier) tombe 9 jours avant la clôture MCOT sur SCEI (**4 février 2027**)."
+    ]
+  },
+
+  "acquis": [
+    "Dériver et coder le backward du softmax seul $dZ = S \\odot (G - \\sum_\\text{ligne}(G \\odot S))$, vérifier que chaque ligne somme à $0$ et expliquer pourquoi les positions masquées ont un gradient nul sans traitement spécial.",
+    "Écrire les 7 étapes du backward d'une tête d'attention en retrouvant chaque transposée par les dimensions, et additionner les 3 chemins pour $dX$.",
+    "Expliquer les trois termes du backward de `LayerNorm` et coder `dgamma`, `dbeta` et `dX`.",
+    "Propager le gradient aux branchements : connexions résiduelles (`G + f'(G)`), découpage de $dY_c$ et somme des $dX$ en multi-tête, double appel à `np.add.at` pour les embeddings.",
+    "Vérifier automatiquement tous les paramètres d'un micro-modèle par différences finies centrées en float64 (`gradient_numerique_en_place`, erreur relative $< 10^{-5}$)."
+  ],
+
+  "deroule": [
+    { "debut": 0, "fin": 10, "titre": "Rappel actif", "qui": "Chacun seul", "contenu": "Chacun redessine de mémoire le bloc pre-norm de S6 avec les formes de chaque flèche, puis répond aux 4 questions ci-dessous avant de comparer avec la fiche n°6." },
+    { "debut": 10, "fin": 15, "titre": "Relance", "qui": "Pilote", "contenu": "Vérifier qu'il ne reste aucun `pass` dans `S6/`, puis lancer `python -m pytest -v` dans `S6/` puis `S7/`. Sans le forward complet de S6, on le termine d'abord (Plan B)." },
+    { "debut": 15, "fin": 40, "titre": "Théorie", "qui": "Les deux", "contenu": "Les 4 dérivations ci-dessous au tableau (`S7/GUIDE.md`, partie 3) : backward du softmax seul, les 7 lignes de l'attention, les 3 termes de LayerNorm, et la règle des additions (résiduels, multi-tête, embeddings)." },
+    { "debut": 40, "fin": 105, "titre": "Code", "qui": "Pilote au clavier, copilote vérifie les dimensions", "contenu": "Tâches 0 à 4 dans l'**ordre strict** : chaque brique est validée par son test de gradient avant de passer à la suivante. Rien ne se coupe dans le minimum vital ; seuls les bonus se repoussent." },
+    { "debut": 105, "fin": 115, "titre": "Explication croisée", "qui": "Copilote", "contenu": "Martin explique au tableau le backward du softmax, les 7 lignes de l'attention en justifiant chaque transposée par les formes, et pourquoi le masque causal ne demande aucun traitement spécial. Jean demande ensuite la dérivation de LayerNorm (au moins les deux premiers termes et leur sens)." },
+    { "debut": 115, "fin": 120, "titre": "Clôture", "qui": "Pilote", "contenu": "Remplir `S7/journal.md` avec la plus grande erreur relative du micro-modèle (ou le test rouge exact et la date de rattrapage avant le 26 janvier), commit « S7 : backward du Transformer, tous les gradients vérifiés », push sur `main`." }
+  ],
+
+  "rappel_actif": [
+    {
+      "question": "Redessiner de mémoire le bloc pre-norm (avec les formes) et écrire ses deux équations. Où sont les connexions résiduelles ?",
+      "reponse": "$X_1 = X + \\text{MHA}(\\text{LN}_1(X))$ puis $X_2 = X_1 + \\text{MLP}(\\text{LN}_2(X_1))$, toutes de forme `(T, d)` (couche cachée du MLP en `(T, 4d)`). Les connexions résiduelles sont les additions `X +` et `X_1 +` qui contournent chaque sous-couche."
+    },
+    {
+      "question": "Écrire la formule de `LayerNorm` sur une ligne. Que valent $\\gamma$ et $\\beta$ au départ ?",
+      "reponse": "$\\hat{x} = (x - \\mu) / \\sqrt{\\sigma^2 + \\varepsilon}$, puis $y = \\gamma \\odot \\hat{x} + \\beta$ (moyenne et variance par ligne, `axis=1, keepdims=True`). À l'initialisation, $\\gamma = 1$ et $\\beta = 0$."
+    },
+    {
+      "question": "Pourquoi la perte initiale vaut-elle environ $\\ln|V|$ ? Quel détail d'initialisation y contribue ?",
+      "reponse": "Un modèle qui ne sait rien répond $1/|V|$ partout, d'où une perte $-\\ln(1/|V|) = \\ln|V|$. Initialiser la tête avec `ecart_type=0.02` (au lieu de He) garde les logits proches de $0$ et le softmax presque uniforme."
+    },
+    {
+      "question": "Comment vérifie-t-on automatiquement que le modèle est causal ?",
+      "reponse": "On modifie le token $t$ (par exemple $t = 10$) et on vérifie que les sorties des positions $< t$ sont **exactement** inchangées (`np.array_equal(Z2[:t], Z[:t])`), tandis que celles des positions $\\ge t$ changent."
+    }
+  ],
+
+  "theorie": [
+    {
+      "id": "t1",
+      "titre": "Le backward du softmax seul",
+      "duree": 7,
+      "au_tableau": true,
+      "contenu": "Sur une ligne $s = \\text{softmax}(z)$, avec le gradient amont $g = \\partial L / \\partial s$, la jacobienne vaut $\\partial s_j / \\partial z_i = s_j(\\delta_{ij} - s_i)$. Comme $z_i$ influence toutes les sorties $s_j$, la règle de la chaîne donne :\n$$\\frac{\\partial L}{\\partial z_i} = \\sum_j g_j\\,s_j(\\delta_{ij} - s_i) = s_i\\Big(g_i - \\sum_j g_j s_j\\Big)$$\nEn NumPy, ligne par ligne : `S * (G - np.sum(G * S, axis=1, keepdims=True))`.\n\n**Positions masquées.** Là où le masque causal a mis $-\\infty$, $S_{ij} = 0$ exactement, donc $dZ_{ij} = 0 \\times (\\dots) = 0$ : **aucun traitement spécial** dans le backward.\n::: D'où vient la jacobienne $s_j(\\delta_{ij} - s_i)$ ? (rappel S4)\nEn partant de $\\ln s_j = z_j - \\ln \\sum_m e^{z_m}$ et en dérivant par rapport à $z_i$ : $\\frac{1}{s_j}\\frac{\\partial s_j}{\\partial z_i} = \\delta_{ij} - s_i$, d'où $\\frac{\\partial s_j}{\\partial z_i} = s_j(\\delta_{ij} - s_i)$.\n:::\n::: Vérification : on retrouve $P - Y$ de S4\nAvec l'entropie croisée $L = -\\sum_j y_j \\ln s_j$, on a $g_j = -y_j / s_j$, donc $\\sum_j g_j s_j = -\\sum_j y_j = -1$. La formule générale donne $s_i(-y_i/s_i + 1) = s_i - y_i$ : on retrouve bien $p - y$.\n:::\n::: Exemple à la main et deux propriétés testables\nPour $s = (0{,}5 ;\\ 0{,}5)$ et $g = (1 ;\\ 0)$, $\\sum_j g_j s_j = 0{,}5$, d'où $dz = (0{,}25 ;\\ -0{,}25)$.\n1. **Chaque ligne de $dZ$ somme à 0** : ajouter une constante à toute une ligne de $z$ ne change pas le softmax.\n2. **Si $g$ est constant sur une ligne, $dZ = 0$** sur cette ligne (même raison).\n:::",
+      "formule": "dZ = S \\odot \\Big(G - \\sum_\\text{ligne}(G \\odot S)\\Big)",
+      "dimensions": "$S$, $G$, $dZ$ : `(T, T)` (ou `(n, k)`) · somme par ligne (`axis=1, keepdims=True`) : `(T, 1)`",
+      "piege": "Écrire `G @ S` au lieu de `G * S` (aucune erreur de forme si `(T, T)` est carrée !), oublier `axis=1`, ou sommer sur `axis=0`."
+    },
+    {
+      "id": "t2",
+      "titre": "Le backward de l'attention à une tête",
+      "duree": 8,
+      "au_tableau": true,
+      "contenu": "On remonte à partir de $dY$ `(T, d_k)` en appliquant la règle de `Lineaire` (S3) à chaque produit matriciel :\n1. $dA = dY\\,V^\\top$ `(T, T)` (facteur de gauche de $Y = AV$)\n2. $dV = A^\\top dY$ `(T, d_k)` (facteur de droite de $Y = AV$)\n3. $dS = \\text{softmax\\_arriere}(A, dA)$ `(T, T)`\n4. $dQ = dS\\,K / \\sqrt{d_k}$ `(T, d_k)` (de $S = QK^\\top / \\sqrt{d_k}$)\n5. $dK = dS^\\top Q / \\sqrt{d_k}$ `(T, d_k)` (attention au transposé sur $dS$)\n6. $dW_q = X^\\top dQ$, $dW_k = X^\\top dK$, $dW_v = X^\\top dV$ `(d, d_k)`\n7. $dX = dQ\\,W_q^\\top + dK\\,W_k^\\top + dV\\,W_v^\\top$ `(T, d)` ($X$ sert trois fois)\n::: Comment retrouver $dA = dY\\,V^\\top$ et $dV = A^\\top dY$ sans les apprendre ?\nPour $Z = XW$ (S3), $dX = GW^\\top$ et $dW = X^\\top G$. Ici $Y = AV$ : $A$ joue le rôle de $X$ ($dA = dY\\,V^\\top$) et $V$ celui de $W$ ($dV = A^\\top dY$). Et le seul produit de $dY$ `(T, d_k)` et $V$ `(T, d_k)` qui donne `(T, T)` est bien $dY\\,V^\\top$.\n:::\n::: D'où vient le transposé dans $dK = dS^\\top Q / \\sqrt{d_k}$ ?\nEn posant $B = K^\\top$ `(d_k, T)`, on a $S = QB / \\sqrt{d_k}$, donc $dB = Q^\\top dS / \\sqrt{d_k}$, puis $dK = dB^\\top = dS^\\top Q / \\sqrt{d_k}$. Par indices, $K_{jm}$ intervient dans toute la colonne $j$ de $S$, donc on somme sur les lignes $i$ de $dS$. Piège : `dS @ Q` a la bonne forme `(T, d_k)` et ne lève aucune erreur, mais donne une erreur relative $\\approx 0{,}57$.\n:::\n::: Pourquoi additionner trois termes dans $dX$ ?\n$X$ sert à calculer $Q$, $K$ et $V$ : perturber $X$ modifie la perte par trois chemins simultanés, donc la règle de la chaîne somme les trois gradients. Oublier un chemin donne une erreur relative $\\approx 0{,}48$ sur $dX$.\n:::\n::: Où passe $\\sqrt{d_k}$, et que se passe-t-il si on l'oublie ?\nComme $S$ est divisé par la constante $\\sqrt{d_k}$, $dQ$ et $dK$ le sont aussi. Si on l'oublie avec $d_k = 4$, le gradient est $2$ fois trop grand et l'erreur relative vaut $|2 - 1| / (2 + 1) = 1/3$ **exactement**.\n:::",
+      "formule": "dA = dY\\,V^\\top, \\quad dV = A^\\top dY, \\quad dQ = \\frac{dS\\,K}{\\sqrt{d_k}}, \\quad dK = \\frac{dS^\\top Q}{\\sqrt{d_k}}",
+      "dimensions": "$dY$, $dQ$, $dK$, $dV$ : `(T, d_k)` · $dA$, $dS$ : `(T, T)` · $dW_q$, $dW_k$, $dW_v$ : `(d, d_k)` · $dX$ : `(T, d)`",
+      "piege": "Omettre `.T` dans `dK = dS.T @ Q / np.sqrt(d_k)` (même forme, erreur $\\approx 0{,}57$), oublier `/ np.sqrt(d_k)` (erreur $1/3$ pour $d_k = 4$), ou oublier l'un des trois termes de $dX$."
+    },
+    {
+      "id": "t3",
+      "titre": "Le backward de LayerNorm",
+      "duree": 7,
+      "au_tableau": true,
+      "contenu": "Sur chaque ligne, $\\hat{x} = (x - \\mu) / \\sigma$ et $y = \\gamma \\odot \\hat{x} + \\beta$.\n\n**Paramètres** (comme le biais de `Lineaire`, $\\gamma$ et $\\beta$ servent à toutes les lignes) :\n$$d\\gamma = \\sum_\\text{lignes} G \\odot \\hat{X}, \\qquad d\\beta = \\sum_\\text{lignes} G$$\n**Entrée** : en notant $d\\hat{x} = g \\odot \\gamma$, chaque $x_i$ influence tous les $\\hat{x}_j$ de sa ligne via $\\mu$ et $\\sigma$, ce qui ajoute deux corrections au gradient naïf $d\\hat{x} / \\sigma$.\n::: Dérivation complète étape par étape\nNotons $\\langle u \\rangle = \\frac{1}{d}\\sum_j u_j$ la moyenne sur la ligne.\n1. $\\partial \\mu / \\partial x_i = 1/d$, et $\\partial \\sigma^2 / \\partial x_i = \\frac{2}{d}(x_i - \\mu)$ (car $\\sum_j (x_j - \\mu) = 0$), donc $\\partial \\sigma / \\partial x_i = \\hat{x}_i / d$.\n2. Par la dérivée du quotient sur $\\hat{x}_j = (x_j - \\mu)/\\sigma$ : $\\frac{\\partial \\hat{x}_j}{\\partial x_i} = \\frac{1}{\\sigma}\\left(\\delta_{ij} - \\frac{1}{d} - \\frac{\\hat{x}_j \\hat{x}_i}{d}\\right)$.\n3. Par la règle de la chaîne : $\\frac{\\partial L}{\\partial x_i} = \\sum_j d\\hat{x}_j \\frac{\\partial \\hat{x}_j}{\\partial x_i} = \\frac{1}{\\sigma}\\big(d\\hat{x}_i - \\langle d\\hat{x} \\rangle - \\hat{x}_i \\langle d\\hat{x} \\odot \\hat{x} \\rangle\\big)$.\n:::\n::: À quoi correspond chaque terme, et comment diagnostiquer un oubli ?\n- $d\\hat{x} / \\sigma$ : le gradient naïf (si $\\mu$ et $\\sigma$ étaient constants).\n- $-\\text{moy}(d\\hat{x})$ : translater la ligne ne change pas $\\hat{x}$, donc on retire la composante constante (conséquence testable : **chaque ligne de $dX$ somme à 0**).\n- $-\\hat{x}\\,\\text{moy}(d\\hat{x} \\odot \\hat{x})$ : multiplier la ligne centrée par une constante ne change pas $\\hat{x}$, donc on retire la composante selon $\\hat{x}$.\nSur le test de référence, l'erreur relative sur $dX$ vaut : `0,46` (naïf), `0,45` (terme $\\hat{x}$ oublié), `0,15` (moyenne oubliée), `0,72` ($\\gamma$ oublié).\n:::",
+      "formule": "dx = \\frac{1}{\\sigma}\\Big(d\\hat{x} - \\text{moy}(d\\hat{x}) - \\hat{x}\\,\\text{moy}(d\\hat{x} \\odot \\hat{x})\\Big), \\qquad d\\hat{x} = g \\odot \\gamma",
+      "dimensions": "$G$, $\\hat{X}$, $d\\hat{X}$, $dX$ : `(T, d)` · $\\sigma$ et les moyennes (`axis=1, keepdims=True`) : `(T, 1)` · $d\\gamma$, $d\\beta$ (`axis=0`) : `(d,)`",
+      "piege": "Confondre les axes : `dgamma` et `dbeta` somment sur `axis=0` (les lignes), tandis que les moyennes dans `dX` se font sur `axis=1, keepdims=True`. Tester avec $\\gamma$ et $\\beta$ aléatoires (avec $\\gamma = 1$, oublier $\\gamma$ passe inaperçu)."
+    },
+    {
+      "id": "t4",
+      "titre": "Additions : résiduels, multi-tête et embeddings",
+      "duree": 3,
+      "au_tableau": false,
+      "contenu": "**Règle unique** : à une addition $Z = A + B$, le gradient $G$ est recopié vers $A$ et vers $B$ ; quand une variable sert plusieurs fois, ses gradients s'additionnent.\n- **Bloc pre-norm** (ordre inverse du forward) : $dX_1 = G + \\text{LN}_2.\\text{arriere}(\\text{lin}_1.\\text{arriere}(\\text{relu}.\\text{arriere}(\\text{lin}_2.\\text{arriere}(G))))$, puis $dX = dX_1 + \\text{LN}_1.\\text{arriere}(\\text{MHA}.\\text{arriere}(dX_1))$.\n- **Multi-tête** : $dW_o = Y_c^\\top G$, $dY_c = G\\,W_o^\\top$, puis on découpe $dY_c$ en $h$ tranches de $d_k$ colonnes pour chaque tête, et $dX = \\sum_i \\text{tête}_i.\\text{arriere}(dY_c[:, i d_k : (i+1) d_k])$.\n- **Embeddings** : comme $X = E[\\text{tokens}] + P[0..T-1]$, le même `G` va à `emb_tok.arriere(G)` **et** à `emb_pos.arriere(G)`.\n::: Pourquoi la concaténation devient-elle un découpage ?\nDans le forward, les colonnes $i\\,d_k$ à $(i+1)d_k - 1$ de $Y_c$ ne viennent que de la tête $i$. Leur gradient repart donc uniquement vers la tête $i$. L'opération inverse de concaténer est découper, comme l'inverse de dupliquer est additionner.\n:::\n::: Le chemin complet du gradient dans `MiniGPT.arriere()`\n```text\nperte ──(P - Y)/T──► tete ──► ln_f ──► bloc L ──► ... ──► bloc 1 ──┬──► emb_tok (np.add.at)\n                                                                    └──► emb_pos (np.add.at)\n```\n`MiniGPT.arriere()` ne reçoit rien (il part de `fonction_perte.arriere()`) et ne renvoie rien (la première brique est un embedding).\n:::",
+      "formule": "dX_1 = G + f_2'(G), \\qquad dX = dX_1 + f_1'(dX_1), \\qquad dX_\\text{MHA} = \\sum_{i=0}^{h-1} \\text{tête}_i'(dY_c^{(i)})",
+      "dimensions": "$dY_c$ : `(T, d)` découpé en $h$ tranches `(T, d_k)` · $dW_o$ : `(d, d)` · `fonction_perte.arriere()` : `(T, |V|)`",
+      "piege": "Oublier `G +` sur une connexion résiduelle (erreur relative $\\approx 0{,}39$ sur le bloc), ou parcourir `self.blocs` dans l'ordre du forward au lieu de `reversed(self.blocs)`."
+    }
+  ],
+
+  "taches": [
+    {
+      "id": "c0",
+      "titre": "Recopier S6, intégrer les ajouts et `gradient_numerique_en_place`",
+      "duree": 5,
+      "fichier": "S7/src/verif_gradient.py",
+      "bonus": false,
+      "etapes": [
+        "**Étape 1** : depuis la racine, copier `S6/src/*.py` (hors `*_ajouts.py`) et `S6/tests/*.py` dans `S7/` (les deux fichiers déjà présents dans `S7/tests/` ne sont pas écrasés).",
+        "**Étape 2** : coller `gradient_numerique_en_place` dans `verif_gradient.py`, `softmax_arriere` dans `couches.py`, et les méthodes `arriere` / `gradients` des `*_ajouts.py` **à l'intérieur** de leurs classes (`Lineaire`, `LayerNorm`, `Attention`, `MultiTete`, `Embedding`, `Bloc`, `MiniGPT`), importer `softmax_arriere` dans `attention.py`, puis supprimer les 4 `*_ajouts.py`.",
+        "**Étape 3** : écrire `gradient_numerique_en_place(f, p, eps=1e-5)` en 5 lignes (`original = p.copy()`, écrire chaque essai dans le tableau avec `p[...] = w`, appeler `gradient_numerique`, puis **restaurer** `p[...] = original`).",
+        "**Contrôle** : pour `p = np.array([1., 2., 3.])` et `f = lambda: float(np.sum(p ** 2))`, résultat $\\approx$ `[2., 4., 6.]` et `p` vaut toujours `[1., 2., 3.]` après l'appel."
+      ],
+      "test": "Tous les tests de S6 passent dans `S7/`, et `test_gradient_numerique_en_place` dans `S7/tests/test_backward_briques.py` est vert."
+    },
+    {
+      "id": "c1",
+      "titre": "Écrire et valider `softmax_arriere`",
+      "duree": 10,
+      "fichier": "S7/src/couches.py",
+      "bonus": false,
+      "etapes": [
+        "**`softmax_arriere(S, G)`** : écrire la formule de la notion 1 en une ligne (`S * (G - np.sum(G * S, axis=1, keepdims=True))`).",
+        "**Contrôle 1** : `softmax_arriere([[0.5, 0.5]], [[1., 0.]])` $\\to$ `[[0.25, -0.25]]`.",
+        "**Contrôle 2** (`rng = default_rng(0)`, `Z` et `C` `(3, 4)`) : `softmax_arriere(softmax(Z), C)[0]` $\\approx$ `[-0.2550, 0.1708, -0.0186, 0.1028]` ; lignes de somme 0 ; `G` constant donne 0 ; cases masquées ($S = 0$) donnent 0.",
+        "**Ordre strict** : ne pas commencer l'attention tant que les 3 tests ci-dessous ne sont pas verts."
+      ],
+      "test": "Compléter `test_softmax_arriere_exemple`, `test_softmax_arriere_lignes_somment_a_0` et `test_gradient_softmax` (erreur $< 10^{-7}$, référence $\\approx 3 \\cdot 10^{-11}$) dans `S7/tests/test_backward_briques.py`."
+    },
+    {
+      "id": "c2",
+      "titre": "Écrire et valider le backward de `Attention`",
+      "duree": 20,
+      "fichier": "S7/src/attention.py",
+      "bonus": false,
+      "etapes": [
+        "**`Attention.arriere(dY)` et `gradients()`** : Martin lit à voix haute les 7 lignes de la notion 2 ; Jean les écrit une par une avec la forme en commentaire, puis ajoute `gradients()` (`{\"Wq\": self.dWq, \"Wk\": self.dWk, \"Wv\": self.dWv}`).",
+        "**Contrôle** (`rng = default_rng(0)`, `att = Attention(6, 4, rng)`, `X` `(5, 6)`, `C` `(5, 4)` dans cet ordre) : `dWv[0, :3]` $\\approx$ `[-1.2725, 0.1447, -2.1219]`, `dWq[0, :3]` $\\approx$ `[0.2041, 0.0666, -0.1087]`, `dX[0, :3]` $\\approx$ `[-0.0639, 0.3070, 0.2197]`.",
+        "**Diagnostic d'après l'erreur** : `1/3` exact sur $W_q, W_k$ $\\to$ $\\sqrt{d_k}$ oublié ; $\\approx 0{,}57$ sur $W_k$ $\\to$ `dS @ Q` sans `.T` ; $\\approx 0{,}90$ sur $W_q$ $\\to$ `softmax_arriere` oublié ; $\\approx 0{,}48$ sur $X$ $\\to$ un chemin de $dX$ oublié.",
+        "**Ordre strict** : ne pas commencer `LayerNorm` avant que `test_gradient_attention` passe avec et sans masque."
+      ],
+      "test": "Compléter `test_gradient_attention` dans `S7/tests/test_backward_briques.py` ($W_q$, $W_k$, $W_v$ et $X$, avec `causal=True` puis `causal=False`, erreur $< 10^{-7}$, référence $\\approx 4 \\cdot 10^{-11}$)."
+    },
+    {
+      "id": "c3",
+      "titre": "Écrire et valider le backward de `LayerNorm`",
+      "duree": 15,
+      "fichier": "S7/src/couches.py",
+      "bonus": false,
+      "etapes": [
+        "**`LayerNorm.arriere(G)` et `gradients()`** : calculer `self.dgamma` et `self.dbeta` (sommes sur `axis=0`), `dXc = G * self.gamma`, puis la formule à trois termes de la notion 3 (moyennes sur `axis=1, keepdims=True`). Ajouter `gradients()` (`{\"gamma\": ..., \"beta\": ...}`).",
+        "**Contrôle** (`rng = default_rng(0)`, `ln = LayerNorm(5)` avec `gamma` et `beta` **aléatoires**, `X` et `C` `(4, 5)`) : `dX[0, :3]` $\\approx$ `[-0.1071, 0.0270, 0.0470]`, `dgamma[:3]` $\\approx$ `[-0.1331, 1.1511, -4.0311]`, `dbeta[:3]` $\\approx$ `[-2.2272, 2.1089, 3.0173]`, chaque ligne de `dX` somme à 0.",
+        "**Diagnostic sur `dX`** : `0,46` = gradient naïf ; `0,45` = terme en $\\hat{X}$ oublié ; `0,15` = moyenne oubliée ; `0,72` = $\\gamma$ oublié."
+      ],
+      "test": "Compléter `test_gradient_layernorm` dans `S7/tests/test_backward_briques.py` ($X$, $\\gamma$, $\\beta$ aléatoires, lignes de $dX$ de somme 0, erreur $< 10^{-7}$, référence $\\approx 4 \\cdot 10^{-11}$ à $4 \\cdot 10^{-12}$)."
+    },
+    {
+      "id": "c4",
+      "titre": "Assembler `MultiTete`, `Bloc`, `MiniGPT` et vérifier tous les gradients",
+      "duree": 15,
+      "fichier": "S7/src/transformer.py",
+      "bonus": false,
+      "etapes": [
+        "**`MultiTete.arriere(G)` et `gradients()`** (`attention.py`) : calculer `dWo` et `dYc`, découper `dYc` en `h` tranches de `d_k` colonnes, sommer les `dX` des têtes. Ajouter `gradients()` à `Embedding` et `Lineaire`.",
+        "**`Bloc.arriere(G)` et `MiniGPT.arriere()`** (`transformer.py`) : écrire les deux connexions résiduelles de `Bloc` en ordre inverse, puis le chemin complet de `MiniGPT` (`tete` $\\to$ `ln_f` $\\to$ `reversed(blocs)` $\\to$ `emb_tok` et `emb_pos`), et les méthodes `gradients()` avec les mêmes clés que `parametres()`.",
+        "**Contrôles** : `MultiTete(8, 2, rng)` (`dX[0, :3]` $\\approx$ `[-1.6580, -0.6568, 0.5173]`, `dWo[0, :3]` $\\approx$ `[-0.1101, -0.0794, 0.9085]`) ; `Bloc(8, 2, rng)` (`dX[0, :3]` $\\approx$ `[-0.4735, -0.7139, -0.8942]`, erreur max $\\approx 10^{-10}$, `0,39` si `G +` oublié) ; micro-modèle `MiniGPT(5, d_modele=8, h=2, L=1, T_max=4, graine=0)` (perte $\\approx 1{,}6155$, 21 tableaux, 973 paramètres, `g[\"tete.W\"][0, :3]` $\\approx$ `[0.2479, -0.1037, -0.1099]`, `g[\"emb_tok.E\"][:, 0]` $\\approx$ `[0, 0, 0.0062, 0.0036, 0.0041]`).",
+        "**Test global** : décommenter `micro_modele()` et compléter `S7/tests/test_gradients_transformer.py` (copier les gradients à la main avec `.copy()` avant la boucle de différences finies), puis noter la plus grande erreur relative dans `S7/journal.md`."
+      ],
+      "test": "`test_gradient_multi_tete`, `test_gradient_bloc`, puis les 3 tests de `S7/tests/test_gradients_transformer.py` (`test_cles_identiques`, `test_tous_les_gradients` $< 10^{-5}$, référence $\\approx 2 \\cdot 10^{-9}$ en 0,3 s, et `test_perte_inchangee_apres_verification`) sont verts.",
+      "solution": "Pourquoi l'erreur du modèle complet ($\\approx 2 \\cdot 10^{-9}$) est-elle plus grande que celle des briques ($\\approx 10^{-11}$), et comment chercher si un tableau échoue ?\n::: Float64, petite tête et localisation d'un tableau fautif\n1. La tête est initialisée avec `ecart_type=0.02`, donc les gradients qui remontent sont petits face à l'arrondi fixe des différences finies ($\\approx 10^{-16}/\\varepsilon$ en float64) ; en float32, l'arrondi serait $\\approx 10^{-2}$ et le test ne voudrait plus rien dire. Le seuil du plan ($10^{-5}$) laisse 4 ordres de grandeur de marge.\n2. Si un tableau échoue, son nom indique où regarder : `emb_tok`/`emb_pos` seuls $\\to$ passage de `G` ou `np.add.at` ; tous les `bloc0.*` faux mais `ln_f`/`tete` justes $\\to$ `ln_f.arriere` ; `bloc0.ln1`/`mha` faux mais `ln2`/`lin1`/`lin2` justes $\\to$ première connexion résiduelle ; une seule tête fausse $\\to$ découpage de `dYc`.\n:::"
+    },
+    {
+      "id": "c5",
+      "titre": "Bonus B1 : tableau des erreurs relatives des 21 tableaux",
+      "duree": 5,
+      "fichier": "S7/experiences/s7_tableau_gradients.py",
+      "bonus": true,
+      "etapes": [
+        "**`tableau_erreurs()`** : afficher pour chacun des 21 tableaux du micro-modèle son nom, sa forme, son nombre de coefficients et son erreur relative, et sauvegarder `S7/experiences/s7_gradients.csv` (`cle,forme,taille,erreur`).",
+        "**Usage oral** : ce tableau ira en annexe du diaporama comme preuve de validité du backward."
+      ],
+      "test": "`S7/experiences/s7_gradients.csv` contient 21 lignes, toutes $< 10^{-5}$ (référence : pire erreur $\\approx 2 \\cdot 10^{-9}$ sur `bloc0.mha.tete1.Wk`)."
+    },
+    {
+      "id": "c6",
+      "titre": "Bonus B2 : norme du gradient par bloc avec et sans résiduels",
+      "duree": 15,
+      "fichier": "S7/experiences/s7_tableau_gradients.py",
+      "bonus": true,
+      "etapes": [
+        "**Prédiction d'abord** dans `S7/journal.md` : sur `MiniGPT(82, L=4)`, comment évolue la norme du gradient `G` reçu par chaque bloc avec puis sans connexions résiduelles ?",
+        "**`normes_par_bloc(avec_residuels=True)`** : relever `np.linalg.norm(G)` à l'entrée de chaque `Bloc.arriere`, puis recommencer sur une copie sans les deux `X +` (forward) ni les deux `G +` (backward)."
+      ],
+      "test": "Les normes par bloc avec et sans résiduels sont comparées à la prédiction et résumées dans la ligne *Étonnement* de `S7/journal.md`.",
+      "solution": "Avec les connexions résiduelles, la norme du gradient varie peu d'un bloc à l'autre : le chemin direct transmet $G$ tel quel. Sans résiduels, le gradient traverse les jacobiennes de la MHA et du MLP à chaque bloc et sa norme change d'un facteur à chaque étape (elle diminue souvent) : c'est la vérification expérimentale de l'argument de S6."
+    }
+  ],
+
+  "plan_b": [
+    "Si S6 n'est pas finie : terminer le forward d'abord (sans lui on ne peut rien vérifier), puis avancer sur S7 dans l'ordre strict. Rattrapage obligatoire avant S8.",
+    "Un test de gradient échoue : comparer l'erreur relative aux tableaux de diagnostic (tâches 2 et 3), puis afficher côte à côte `g_main[:2]` et `g_num[:2]` (un signe ou un facteur constant se voit aussitôt).",
+    "L'erreur vaut environ $10^{-4}$ à $10^{-6}$ (ni bonne ni franchement fausse) : souvent une entrée de `ReLU` très proche de 0 où la dérivée saute ; changer la graine des données pour vérifier si l'erreur retombe à $10^{-10}$.",
+    "Les briques passent séparément mais pas le modèle complet : lire le nom du tableau fautif affiché par `test_tous_les_gradients` (`ln_f`, connexion résiduelle, découpage de `dYc` ou embeddings).",
+    "Pas fini à 1:45 : laisser le dernier test rouge (il indique exactement où reprendre), remplir `S7/journal.md`, et fixer tout de suite la séance de rattrapage avant le 26 janvier."
+  ],
+
+  "livrables": [
+    "Méthodes `arriere` et `gradients` intégrées dans `S7/src/{couches,attention,embedding,transformer}.py` et `gradient_numerique_en_place` dans `S7/src/verif_gradient.py`",
+    "`S7/tests/test_backward_briques.py` écrit et vert (softmax, attention causale et non causale, LayerNorm, multi-tête, bloc)",
+    "`S7/tests/test_gradients_transformer.py` écrit et vert : **jalon « 100 % des gradients vérifiés »** (21 tableaux, 973 paramètres, erreur relative $< 10^{-5}$ en float64)",
+    "`S7/journal.md` rempli avec la plus grande erreur relative du micro-modèle (ou le test rouge et la date de rattrapage)",
+    "Fiche-équations A5 n°7",
+    "Commit « S7 » poussé sur `main`"
+  ],
+
+  "questions_jury": [
+    {
+      "question": "Dérivez le backward du softmax.",
+      "piste": "On dérive $\\ln s_j = z_j - \\ln\\sum_m e^{z_m}$ pour obtenir la jacobienne $\\partial s_j / \\partial z_i = s_j(\\delta_{ij} - s_i)$, puis par règle de la chaîne $dz_i = s_i(g_i - \\sum_j g_j s_j)$. Avec l'entropie croisée ($g_j = -y_j/s_j$), on retrouve $s - y$."
+    },
+    {
+      "question": "Comment savez-vous que votre backward est juste ?",
+      "piste": "Chaque brique isolée, puis le modèle entier, est comparée aux différences finies centrées en float64 : sur le micro-modèle ($d = 8$, $h = 2$, $T = 4$, $L = 1$), les 21 tableaux (973 coefficients) ont une erreur relative maximale $\\approx 2 \\cdot 10^{-9}$, très en dessous du seuil de $10^{-5}$."
+    },
+    {
+      "question": "Que devient le masque causal dans le backward ?",
+      "piste": "Aucun traitement particulier : les poids masqués valent exactement $0$ dans $A$, donc $dS = A \\odot (\\dots)$ vaut automatiquement $0$ sur tout le triangle supérieur."
+    },
+    {
+      "question": "Pourquoi le backward de LayerNorm contient-il trois termes ?",
+      "piste": "Chaque sortie $\\hat{x}_j$ dépend de toute la ligne via $\\mu$ et $\\sigma$. Au gradient naïf $d\\hat{x}/\\sigma$, on retire la composante constante (invariance par translation, d'où des lignes de somme nulle) et la composante selon $\\hat{x}$ (invariance d'échelle)."
+    },
+    {
+      "question": "Pourquoi additionne-t-on les gradients aux connexions résiduelles ?",
+      "piste": "Une variable utilisée dans deux branches reçoit la somme des gradients des deux chemins ($dX = G + f'(G)$). Le terme direct $G$ traverse les blocs sans être multiplié par des jacobiennes, ce qui évite que le gradient s'éteigne en profondeur."
+    }
+  ],
+
+  "ancrage": {
+    "phrase": "Le gradient d'un produit, c'est l'autre facteur transposé, placé pour que les dimensions collent.",
+    "fiche": "Fiche A5 n°7 : softmax $dZ = S \\odot (G - \\sum_\\text{ligne} G \\odot S)$ (lignes de somme 0, masque automatique) ; attention ($dA = dY\\,V^\\top$, $dV = A^\\top dY$, $dS$, $dQ = dS\\,K/\\sqrt{d_k}$, $dK = dS^\\top Q/\\sqrt{d_k}$, $dX$ somme des 3 chemins) ; LayerNorm ($d\\gamma$, $d\\beta$, $dx$ à 3 termes) ; additions (résiduel $G + f'(G)$, multi-tête découpage + somme, embeddings `np.add.at`) ; validation micro-modèle ($d = 8$, $h = 2$, $T = 4$, $L = 1$, float64, $< 10^{-5}$)."
+  },
+
+  "etonnement": "la sensibilité immédiate des différences finies (une seule transposée ou constante oubliée fait bondir l'erreur de ~2e-9 à ~0,3–0,6), ou la stabilité des normes de gradients avec et sans connexions résiduelles (bonus B2).",
+
+  "suite": {
+    "id": "S08",
+    "titre": "Entraînement du mini-GPT et problématique v1",
+    "a_relire": "S8 a lieu le mardi 26 janvier 2027 : on écrit Adam, la boucle d'entraînement et la génération de texte, puis on consacre 20 min à la **problématique v1**, base de la MCOT. Obligatoire hors séance avant S8 : chacun rédige ses **3 pistes de problématique** (question, hypothèse, grandeur mesurable) à partir des étonnements de S1 à S7. Échéance SCEI : MCOT à saisir **avant le 4 février 2027** (9 jours après S8). La veille, relire la fiche n°7 et la partie 3.5 de `S6/GUIDE.md` (entrée et cibles décalées)."
+  }
+}
